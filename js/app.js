@@ -150,10 +150,10 @@ function home(){
  return h}
 
 /* sign in, first password change, change password */
-let AUTH={ready:false,down:false};
+let AUTH={ready:false,down:false,note:''};   /* note: message shown on the sign-in screen */
 const pwField=(id,l,ac)=>`<label><span class="lab">${l}</span><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false" required></label>`;
 const showBtn='<button type="button" class="plain" data-a="showpw" aria-pressed="false">Show password</button>';
-const loginView=()=>`<div class="login"><div><h1>Vehicle Management System</h1><p>DCM Shree Ram. Sign in with your User ID or email.</p><form id="loginForm" class="pwform" novalidate><label><span class="lab">User ID or email</span><input id="lid" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>${pwField('lpw','Password','current-password')}${showBtn}<p class="err" role="alert"></p><button class="btn pri" type="submit">Sign in</button></form></div></div>`;
+const loginView=()=>`<div class="login"><div><h1>Vehicle Management System</h1><p>DCM Shree Ram. Sign in with your User ID or email.</p><form id="loginForm" class="pwform" novalidate><label><span class="lab">User ID or email</span><input id="lid" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>${pwField('lpw','Password','current-password')}${showBtn}<p class="err" role="alert">${E(AUTH.note)}</p><button class="btn pri" type="submit">Sign in</button></form></div></div>`;
 function pwView(first){
  const f=`<form id="pwForm" class="pwform" novalidate>${first?'':pwField('pcur','Current password','current-password')}${pwField('pnew','New password','new-password')}${pwField('pnew2','New password again','new-password')}${showBtn}<p class="err" role="alert"></p><div class="acts">${first?'<button class="btn" type="button" data-a="logout">Sign out</button>':'<button class="btn" type="button" data-a="tab" data-id="home">Cancel</button>'}<button class="btn pri" type="submit">Save new password</button></div></form>`;
  return first?`<div class="login"><div><h1>Set a new password</h1><p>Hi ${E(ME.name)}. Choose your own password before you start. Use at least 8 characters, different from the password you were given.</p>${f}</div></div>`
@@ -258,7 +258,7 @@ const reset=()=>{U.tab='home';U.draft=blank();U.pics={};start();$('toast').hidde
 document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault();
  const b=f.querySelector('[type=submit]'),err=f.querySelector('.err'),label=b.textContent;
  const say=(m,focus)=>{err.textContent=m;b.disabled=false;b.textContent=label;focus?.focus()};
- err.textContent='';
+ err.textContent='';AUTH.note='';
  if(f.id=='loginForm'){
   const id=$('lid'),pw=$('lpw');
   if(!id.value.trim())return say('Enter your User ID or email.',id);
@@ -271,7 +271,7 @@ document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault()
   const m=!first&&!cur?['Enter your current password.',$('pcur')]:n1.value.length<8?['The new password must have at least 8 characters.',n1]:n1.value!=n2.value?['The two new passwords do not match.',n2]:!first&&n1.value==cur?['The new password must be different from the old one.',n1]:null;
   if(m)return say(...m);
   b.disabled=true;b.textContent='Saving...';
-  try{await changePassword(cur,n1.value)}catch(x){return say(x.message)}
+  try{await changePassword(cur,n1.value)}catch(x){if(!x.relogin)return say(x.message);AUTH.note=x.message;reset();draw();return}
   reset();draw();if(ME)toast('Password changed. Your other devices are signed out.',false)}});
 async function boot(){
  try{await loadMe();AUTH.ready=true}catch(e){AUTH.down=true}

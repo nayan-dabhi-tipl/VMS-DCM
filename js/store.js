@@ -51,10 +51,16 @@ async function signOut(){
  const {error}=await sb.auth.signOut({scope:'local'});
  if(error)throw Error('Cannot sign out without internet. Try again.');
  ME=null}
-/* The server function checks the passwords, sets the new one, clears the flag and signs out other devices. */
+/* The server function checks the passwords, sets the new one, clears the flag and signs out other devices.
+   Setting the password removes every session, this device too, so sign in again with the new password.
+   If that fails, this device is signed out and Error.relogin is true. */
+const RELOGIN='Password changed. Please sign in again.';
 async function changePassword(current,password){
+ const {data:{session}}=await sb.auth.getSession(),email=session?.user?.email;
  const {error}=await sb.functions.invoke('change-password',{body:{current,password}});
  if(error){let m='';try{m=(await error.context.json()).error}catch(e){}throw Error(m||OFFLINE)}
- await loadMe()}
+ let ok=false;
+ if(email)try{ok=!(await sb.auth.signInWithPassword({email,password})).error&&!!await loadMe()}catch(e){}
+ if(!ok){ME=null;await sb.auth.signOut({scope:'local'}).catch(()=>{});ME=null;throw Object.assign(Error(RELOGIN),{relogin:true})}}
 /* The session ended (signed out in another tab, or removed by a password change on another device). */
 function onSignedOut(fn){sb.auth.onAuthStateChange(ev=>{if(ev=='SIGNED_OUT'&&ME){ME=null;setTimeout(fn)}})}
