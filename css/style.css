@@ -126,3 +126,6 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;colo
 .plain{border:0;background:none;color:var(--link);font-weight:600;min-height:44px;padding:0;justify-self:start}
 .me button+button{margin-left:14px}
 @container app (min-width:800px){.me button+button{margin-left:0}}
+/* admin forms (Step 3) */
+[hidden]{display:none!important}
+form .err:empty{display:none}

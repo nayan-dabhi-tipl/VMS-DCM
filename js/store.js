@@ -1,17 +1,16 @@
 /* All reading and writing of data is here.
-   Test version: data stays in this browser (localStorage), shared by its tabs.
-   To use a real database, replace loadData, saveData, undoLast and onDataChange only. */
+   Trucks: still in this browser (localStorage) until Step 4.
+   Parking, units, gates, products, rules and users: only from the database (see D below). */
 const DATA_KEY='vms-data-v1',SESSION_KEY='vms-session-v1';
 
-const blankData=()=>({parkings:[],units:[],gates:[],products:[],trucks:[],ack:{},
- users:[{id:'admin',name:'Admin',role:'admin',parking:'',gate:''}],
- need:{guard:true,gps:false,safety:false,tone:true}});
+const blankData=()=>({trucks:[],ack:{}});
 
 let S=blankData();   /* shared data, same for every user */
 let U={tab:'home',q:'',f:'all',pics:{},draft:{dir:'',unit:'',items:[],no:'',driver:'',phone:'',docs:[],err:''}};   /* this tab only */
 let undoData=null,lastSaved=null;
 
-function loadData(){try{const d=JSON.parse(localStorage.getItem(DATA_KEY));if(d?.users)S=d}catch(e){}}
+/* Only trucks are read from the browser; old lists saved here before Step 3 are ignored and dropped at the next save. */
+function loadData(){try{const d=JSON.parse(localStorage.getItem(DATA_KEY));S={trucks:Array.isArray(d?.trucks)?d.trucks:[],ack:d?.ack||{}}}catch(e){S=blankData()}}
 function saveData(before){
  const now=JSON.stringify(S);
  try{localStorage.setItem(DATA_KEY,now)}catch(e){S=JSON.parse(before);return false}
@@ -64,3 +63,45 @@ async function changePassword(current,password){
  if(!ok){ME=null;await sb.auth.signOut({scope:'local'}).catch(()=>{});ME=null;throw Object.assign(Error(RELOGIN),{relogin:true})}}
 /* The session ended (signed out in another tab, or removed by a password change on another device). */
 function onSignedOut(fn){sb.auth.onAuthStateChange(ev=>{if(ev=='SIGNED_OUT'&&ME){ME=null;setTimeout(fn)}})}
+
+/* ---------- Setup data from the database: parking, units, gates, products, rules, users ---------- */
+const NEED_COL={guard:'need_guard_photo',gps:'need_gps_photo',safety:'need_safety_photo',tone:'tone'};
+const blankSetup=()=>({ready:false,loading:false,failed:false,parkings:[],units:[],gates:[],products:[],users:[],need:{guard:true,gps:false,safety:false,tone:true}});
+let D=blankSetup();
+const clearSetup=()=>{D=blankSetup()};
+/* Database error to a short message. used: message for a row that is still in use. */
+function dbError(e,used){const c=e?.code||'';
+ return Error(c=='23505'?'This name already exists.':c=='23503'?(used||'Cannot delete. It is still in use.'):c=='23514'?'Enter a valid name.'
+  :c=='42501'||c.startsWith('PGRST3')?'Only the admin can do this.':!c&&/fetch|network|load failed/i.test(e?.message||'')?OFFLINE:'Something went wrong. Try again.')}
+const must=r=>{if(r.error)throw dbError(r.error);return r.data};
+async function loadSetup(){
+ const q=(t,c)=>sb.from(t).select(c),admin=ME?.role=='admin';
+ const r=await Promise.all([q('parkings','id,name'),q('units','id,name'),q('gates','id,unit_id,name'),q('products','id,gate_id,direction,name'),
+  q('settings','need_guard_photo,need_gps_photo,need_safety_photo,tone').maybeSingle(),
+  admin?q('profiles','id,user_id,name,role,parking_id,gate_id,active,must_change_password'):Promise.resolve({data:[]})]);
+ const [p,u,g,pr,s,us]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
+ const gates=g.map(x=>({id:x.id,unit:x.unit_id,name:x.name})).sort(by),gate=id=>gates.find(x=>x.id==id);
+ Object.assign(D,{ready:true,failed:false,parkings:p.sort(by),units:u.sort(by),gates,
+  products:pr.map(x=>({id:x.id,name:x.name,dir:x.direction,gateId:x.gate_id,gate:gate(x.gate_id)?.name||'',unit:gate(x.gate_id)?.unit||''})).sort(by),
+  users:us.sort(by),need:s?{guard:s.need_guard_photo,gps:s.need_gps_photo,safety:s.need_safety_photo,tone:s.tone}:D.need})}
+async function dbAdd(table,row){must(await sb.from(table).insert(row))}
+async function dbDelete(table,id,used){const r=await sb.from(table).delete().eq('id',id);if(r.error)throw dbError(r.error,used)}
+async function dbSetting(k,v){must(await sb.from('settings').update({[NEED_COL[k]]:v}).eq('id',1))}
+/* Adds the units, gates and products of the client list that are not there yet. Returns the number of new products. */
+async function loadClientList(list){
+ const low=s=>s.trim().toLowerCase();
+ let units=[...D.units];
+ const newU=[...new Set(list.map(x=>x[0]))].filter(n=>!units.some(u=>low(u.name)==low(n)));
+ if(newU.length)units=units.concat(must(await sb.from('units').insert(newU.map(name=>({name}))).select('id,name')));
+ let gates=D.gates.map(g=>({id:g.id,name:g.name}));const newG=[];
+ for(const [u,g] of list)if(!gates.some(x=>low(x.name)==low(g))&&!newG.some(x=>low(x.name)==low(g)))newG.push({name:g,unit_id:units.find(x=>low(x.name)==low(u)).id});
+ if(newG.length)gates=gates.concat(must(await sb.from('gates').insert(newG).select('id,name')));
+ const have=new Set(D.products.map(p=>p.gateId+'|'+p.dir+'|'+low(p.name))),rows=[];
+ for(const [,g,dir,names] of list){const gid=gates.find(x=>low(x.name)==low(g)).id;
+  for(const name of names.split('|')){const k=gid+'|'+dir+'|'+low(name);if(!have.has(k)){have.add(k);rows.push({gate_id:gid,direction:dir,name})}}}
+ if(rows.length)must(await sb.from('products').insert(rows));
+ return rows.length}
+/* Server function for users: create, reset, set_active. The password goes only in this request. */
+async function adminUsers(action,body){
+ const {error}=await sb.functions.invoke('admin-users',{body:{action,...body}});
+ if(error){let m='';try{m=(await error.context.json()).error}catch(e){}throw Error(m||OFFLINE)}}
