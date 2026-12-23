@@ -16,6 +16,8 @@ const DBA=new Set(['gps','safety','sales','qadsend','qaddone','prio','call','clo
 const STAGE={guard:'Guard',gps:'GPS',safety:'Safety'};
 
 const unitName=id=>D.units.find(u=>u.id==id)?.name||'';
+/* units assigned to a parking by the admin */
+const unitsOf=pid=>D.units.filter(u=>D.parkingUnits.some(x=>x.parking==pid&&x.unit==u.id));
 const me=()=>{if(!ME||ME.must_change_password)return null;const g=D.gates.find(x=>x.id==ME.gate_id);
  return{id:ME.id,name:ME.name,role:ME.role,parkingId:ME.parking_id,gateId:ME.gate_id,parking:D.parkings.find(p=>p.id==ME.parking_id)?.name||'',gate:g?.name||'',gateUnit:g?unitName(g.unit):''}};
 const place=u=>u.gate?u.gate+(u.gateUnit?', '+u.gateUnit:''):u.parking?u.parking+' parking':u.role=='gate'||ATPARK.includes(u.role)?'':'All units';
@@ -71,7 +73,7 @@ const HEAD={'guard/calls':['Called trucks','A gate has asked for these trucks. C
 'sales/todo':['Verify trucks','Match the product with your own system, then mark it OK.'],'sales/done':['Verified trucks','You can change the answer until the truck is called.'],
 'sales/all':['All trucks','Live status of every truck. Set priority until it is called.'],'marketing/prio':['Set priority','Trucks not called yet. Sales can also change this priority.'],'marketing/all':['All trucks','Live status of every truck, in every parking.'],
 'gate/ready':['Ready trucks','All approvals are done. The highest priority is on top.'],'gate/called':['Gate entry','Called trucks. Save the entry when the truck reaches your gate.'],'gate/closed':['Completed','Trucks with a closed record at this gate. Today first; older ones with Load more.'],
-'admin/setup':['Setup','Add parking, units and gates first. Products and users come after this.'],'admin/users':['Users','The parking or gate is fixed when the user is created.'],'admin/products':['Products','Unit, gate and type here decide what the guard can select.']};
+'admin/setup':['Setup','Add units, then parking with its units, then gates. Products and users come after this.'],'admin/users':['Users','The parking or gate is fixed when the user is created.'],'admin/products':['Products','Unit, gate and type here decide what the guard can select.']};
 
 const moreBtn=()=>S.more?`<div class="acts more"><button class="btn" data-a="more">Load older completed trucks</button></div>`:'';
 const listOf=()=>{const q=U.q.toLowerCase().replace(/\s/g,''),hit=t=>!q||(t.no+t.driver+t.items.join('')+t.gate+t.unitName).toLowerCase().replace(/\s/g,'').includes(q);
@@ -114,13 +116,14 @@ function problem(n){const d=U.draft;
 const reach=()=>{let n=1;while(n<6&&!problem(n))n++;return n};
 function entry(){
  const d=U.draft;
- if(d.unit&&!D.units.some(u=>u.id==d.unit))Object.assign(d,{unit:'',items:[]});
+ const myUnits=unitsOf(me().parkingId);
+ if(d.unit&&!myUnits.some(u=>u.id==d.unit))Object.assign(d,{unit:'',items:[]});
  d.items=d.items.filter(id=>prodOf().some(p=>p.id==id));
  const max=reach(),st=Math.min(d.step||1,max),n=u=>D.products.filter(p=>p.unit==u&&p.dir==d.dir).length,type=d.dir=='out'?'Outward':'Inward';d.step=st;
  const many=new Set(prodOf().map(p=>p.gateId)).size>1,np=(PICS.draft||[]).length;
  const f=(k,l,x)=>`<label><span class="lab">${l} *</span><input id="${k}" data-d="${k}" required autocomplete="off" ${x} value="${E(d[k])}"></label>`;
  const B=[()=>`<h2 id="sh" tabindex="-1">Is the truck outward or inward?</h2><p>Select one to continue.</p><div class="pick two">${[['out','Outward','Came to pick up material'],['in','Inward','Came to deliver material']].map(([k,a,b])=>`<button class="opt" data-a="dir" data-id="${k}" aria-pressed="${d.dir==k}">${a}<small>${b}</small></button>`).join('')}</div>`,
- ()=>`<h2 id="sh" tabindex="-1">Which unit is the truck going to?</h2><p>${type} truck. If the driver does not know, check the product on the letter or PO.</p>${D.units.length?`<div class="pick">${D.units.map(({id:k,name:l})=>`<button class="opt" data-a="unit" data-id="${k}" aria-pressed="${d.unit==k}" ${n(k)?'':'disabled'}>${E(l)}<small>${n(k)?n(k)+(n(k)>1?' products':' product'):'No products'}</small></button>`).join('')}</div>`:'<p>The admin has not added any unit yet.</p>'}`,
+ ()=>`<h2 id="sh" tabindex="-1">Which unit is the truck going to?</h2><p>${type} truck. If the driver does not know, check the product on the letter or PO.</p>${myUnits.length?`<div class="pick">${myUnits.map(({id:k,name:l})=>`<button class="opt" data-a="unit" data-id="${k}" aria-pressed="${d.unit==k}" ${n(k)?'':'disabled'}>${E(l)}<small>${n(k)?n(k)+(n(k)>1?' products':' product'):'No products'}</small></button>`).join('')}</div>`:'<p class="note" role="status">No units are assigned to your parking. Ask the admin.</p>'}`,
  ()=>`<h2 id="sh" tabindex="-1">Which product?</h2><p>${type} products of ${E(unitName(d.unit))}. Select one or more.</p><input id="pq" type="search" placeholder="Search product" aria-label="Search product" autocomplete="off" value="${E(U.pq||'')}"><div class="plist" id="plist">${plist()}</div>${many?'<p style="color:var(--mute);font-size:14px;margin-top:12px">Products of one gate can go together. The rule for two gates is waiting for the client.</p>':''}`,
  ()=>`<h2 id="sh" tabindex="-1">Truck and driver details</h2><p>All fields are required.</p><div class="fields">${f('no','Truck number','autocapitalize="characters" placeholder="GJ16 AB 1234"')}${f('driver','Driver name','autocapitalize="words"')}${f('phone','Driver mobile','type="tel" inputmode="numeric" maxlength="14" placeholder="10 digits"')}</div>`,
  ()=>`<h2 id="sh" tabindex="-1">Photo of the letter / PO</h2><p>${D.need.guard?'At least one photo or file is required.':'Optional.'} A PDF can be 5 MB at most.</p>${uploader('draft',PICS.draft||[])}`,
@@ -143,7 +146,7 @@ function body(role,tab){
  const opt=(l,v)=>l.map(x=>`<option value="${E(x[0])}" ${v==x[0]?'selected':''}>${E(x[1])}</option>`).join(''),err=k=>U.err==k?`<p class="err" role="alert" style="margin-top:10px">${E(U.msg)}</p>`:'',keep=id=>E(U.keep?.[id]||'');
  const del=(k,id,l)=>`<button class="del" data-a="del" data-id="${E(id)}" data-v="${k}" aria-label="Delete ${E(l)}">${U.sure==k+id?'Tap again to delete':'Delete'}</button>`;
  if(tab=='setup')return`<div class="cards">
- <section class="card"><h2 class="sec" style="margin:0">Parking</h2><div class="add"><input id="kname" aria-label="Parking name" placeholder="Parking name" value="${keep('kname')}"><button class="btn pri" data-a="addParking">Add</button></div>${err('p')}<div>${D.parkings.map(p=>`<div class="li"><strong>${E(p.name)}</strong>${del('parking',p.id,p.name)}</div>`).join('')||'No parking added yet.'}</div></section>
+ <section class="card"><h2 class="sec" style="margin:0">Parking</h2><div class="add"><input id="kname" aria-label="Parking name" placeholder="Parking name" value="${keep('kname')}"><button class="btn pri" data-a="addParking">Add</button></div>${D.units.length?`<div class="pu" role="group" aria-label="Units of the new parking">${D.units.map(u=>`<label class="sw"><input type="checkbox" id="nu-${E(u.id)}" data-nu="${E(u.id)}" ${(U.nu||[]).includes(u.id)?'checked':''}>${E(u.name)}</label>`).join('')}</div>`:''}${err('p')}<div>${D.parkings.map(p=>{const mine=unitsOf(p.id);return`<div class="pk"><div class="li"><strong>${E(p.name)}</strong>${del('parking',p.id,p.name)}</div>${mine.length?'':'<p class="nou">No units assigned</p>'}${D.units.length?`<div class="pu" role="group" aria-label="Units of ${E(p.name)}">${D.units.map(u=>`<label class="sw"><input type="checkbox" id="pu-${E(p.id)}-${E(u.id)}" data-pu="${E(p.id)}" value="${E(u.id)}" ${mine.includes(u)?'checked':''}>${E(u.name)}</label>`).join('')}</div>`:''}</div>`}).join('')||'No parking added yet.'}</div></section>
  <section class="card"><h2 class="sec" style="margin:0">Units</h2><div class="add"><input id="nname" aria-label="Unit name" placeholder="Unit name" value="${keep('nname')}"><button class="btn pri" data-a="addUnit">Add</button></div>${err('u')}<div>${D.units.map(u=>`<div class="li"><strong>${E(u.name)}</strong>${del('unit',u.id,u.name)}</div>`).join('')||'No unit added yet.'}</div></section>
  <section class="card"><h2 class="sec" style="margin:0">Gates</h2><div class="add"><select id="gunit" aria-label="Unit of the gate">${opt(D.units.map(u=>[u.id,u.name]),U.gunit)}</select><input id="gname" aria-label="Gate name" placeholder="Gate name" value="${keep('gname')}"><button class="btn pri" data-a="addGate" ${D.units.length?'':'disabled'}>Add</button></div>${err('g')}<div>${D.gates.map(g=>`<div class="li"><span><strong>${E(g.name)}</strong>, ${E(unitName(g.unit))}</span>${del('gate',g.id,g.name)}</div>`).join('')||'No gate added yet.'}</div></section>
  <section class="card"><h2 class="sec" style="margin:0">Rules</h2>${[['guard','Guard must add a photo or file'],['gps','GPS team must add a photo or file'],['safety','Safety team must add a photo or file'],['tone','Play a tone for new work and priority trucks']].map(([k,l])=>`<label class="sw"><input type="checkbox" id="need-${k}" data-need="${k}" ${D.need[k]?'checked':''}>${l}</label>`).join('')}</section></div>`;
@@ -158,7 +161,7 @@ const notReady=()=>(D.failed&&!D.ready)||(S.failed&&!S.ready)?`<div class="empty
 /* ---------- loading and live updates ---------- */
 let BUSY=false,STARTED=false,LOAD=null,NEXT=null,WARNED=false,DRAWN=0;
 /* a background load redraws only when something changed (or once a minute, for the waiting times) */
-const sig=()=>JSON.stringify([S.ready,S.failed,D.ready,D.failed,S.trucks,S.seen,D.parkings,D.units,D.gates,D.products,D.users,D.need]);
+const sig=()=>JSON.stringify([S.ready,S.failed,D.ready,D.failed,S.trucks,S.seen,D.parkings,D.parkingUnits,D.units,D.gates,D.products,D.users,D.need]);
 const ACTED={};   /* trucks this user just changed: no "new work" tone for them */
 async function syncSetup(){D.loading=true;try{await loadSetup()}catch(e){if(!D.ready)D.failed=true}D.loading=false}
 /* Loads the trucks again (and the setup if asked), then redraws without losing typed text.
@@ -174,7 +177,7 @@ function refresh(o={}){
   if(sig()!=s0||Date.now()-DRAWN>6e4)redraw();if(o.detect)tellNew(before)})().finally(()=>{LOAD=null;if(NEXT){const n=NEXT;NEXT=null;refresh(n)}});
  return LOAD}
 let liveT=0,liveSetup=false,LIVE_DOWN=false;
-const SETUP_TABLES=['settings','parkings','units','gates','products'];
+const SETUP_TABLES=['settings','parkings','parking_units','units','gates','products'];
 function goLive(){startLive(table=>{if(SETUP_TABLES.includes(table))liveSetup=true;clearTimeout(liveT);liveT=setTimeout(()=>{const s=liveSetup;liveSetup=false;refresh({setup:s,detect:true})},400)},
  (s,ch)=>{if(!me()||ch!==LIVE)return;
   if(s=='SUBSCRIBED'){if(LIVE_DOWN){LIVE_DOWN=false;refresh({setup:true,detect:true})}}
@@ -196,7 +199,7 @@ function redraw(){
  if($('urole')){$('wpark').hidden=!ATPARK.includes($('urole').value);$('wgate').hidden=$('urole').value!='gate'}
  if(fid){const i=$(fid);if(i){i.focus({preventScroll:true});try{if(s0!=null)i.setSelectionRange(s0,s1)}catch(e){}}}}
 /* while a change is saved, every button that changes data stays closed */
-function markBusy(){document.querySelectorAll('[data-a]').forEach(b=>{if(!DBA.has(b.dataset.a))return;
+function markBusy(){document.querySelectorAll('[data-a],[data-pu],[data-need]').forEach(b=>{if(b.dataset.a&&!DBA.has(b.dataset.a))return;
  if(BUSY&&!b.disabled){b.disabled=true;b.dataset.busy=1;if(U.busy==[b.dataset.a,b.dataset.id,b.dataset.v].join('|')&&b.classList.contains('btn'))b.textContent='Saving...'}
  else if(!BUSY&&b.dataset.busy){b.disabled=false;delete b.dataset.busy}})}
 /* runs one change; the database decides, then everything is loaded again */
@@ -308,7 +311,10 @@ const A={
  shut:()=>$('dlg').close(),
  unpic:(id,i)=>{const l=PICS[id]||[],[p]=l.splice(+i,1);if(p?.url)URL.revokeObjectURL(p.url);if(!l.length)delete PICS[id]},
  reload:()=>{D.failed=false;S.failed=false;refresh({setup:true})},
- addParking:()=>addRow('p','kname','parkings',{}),
+ addParking:()=>{const n=$('kname').value.trim(),units=(U.nu||[]).filter(id=>D.units.some(u=>u.id==id));U.err='';U.focus='kname';U.keep={kname:n};
+  if(!n){U.err='p';U.msg='Enter a name.';return}
+  if(D.parkings.some(x=>same(x.name,n))){U.err='p';U.msg='This name already exists.';return}
+  return dbDo(()=>dbAddParking(n,units),()=>{U.nu=[];return n+' added.'+(units.length?'':' No units assigned yet.')},'p')},
  addUnit:()=>addRow('u','nname','units',{}),
  addGate:()=>{const unit=$('gunit').value;U.gunit=unit;return addRow('g','gname','gates',{unit_id:unit})},
  addProduct:()=>{const gate=$('pgate').value,dir=$('pdir').value;U.pgate=gate;U.pdir=dir;return addRow('d','pname','products',{gate_id:gate,direction:dir},n=>D.products.some(p=>same(p.name,n)&&p.gateId==gate&&p.dir==dir))},
@@ -353,6 +359,9 @@ document.addEventListener('change',e=>{const t=e.target;
   (async()=>{for(const f of files){if((PICS[w]||[]).length>=10){toast('10 photos or files at most.');break}
    try{const p=await shrink(f);(PICS[w]=PICS[w]||[]).push(p);if(w=='draft')U.draft.err=''}catch(x){toast(x.message)}}redraw()})()}
  else if(t.dataset.need){U.focus=t.id;dbDo(()=>dbSetting(t.dataset.need,t.checked),'Rule saved.')}
+ else if(t.dataset.pu){if(BUSY){t.checked=!t.checked;return}const p=D.parkings.find(x=>x.id==t.dataset.pu),u=D.units.find(x=>x.id==t.value),on=t.checked;U.focus=t.id;
+  dbDo(()=>dbParkingUnit(t.dataset.pu,t.value,on),`${u?.name} ${on?'added to':'removed from'} ${p?.name}.`)}
+ else if(t.dataset.nu){U.nu=t.checked?[...new Set([...(U.nu||[]),t.dataset.nu])]:(U.nu||[]).filter(x=>x!=t.dataset.nu)}
  else if(t.id=='urole'){$('wpark').hidden=!ATPARK.includes(t.value);$('wgate').hidden=t.value!='gate'}
  else if(t.dataset.c){const d=U.draft;d.items=t.checked?[...d.items,t.value]:d.items.filter(x=>x!=t.value);d.err='';const v=t.value;$('plist').innerHTML=plist();$('next').disabled=!d.items.length;saveSession();[...$('plist').querySelectorAll('input')].find(x=>x.value==v)?.focus({preventScroll:true})}});
 /* tone: one short sound for new work, repeated while a priority popup is open */

@@ -61,24 +61,33 @@ async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args);
  if(error)throw Error(error.code=='P0001'?error.message:error.code=='PGRST301'||error.code=='PGRST303'?'Please sign in again.':offline(error)?OFFLINE:'Something went wrong. Try again.');
  return data}
 
-/* ---------- Setup data: parking, units, gates, products, rules, users ---------- */
+/* ---------- Setup data: parking and its units, units, gates, products, rules, users ----------
+   If any of it cannot load (the units of a parking too), nothing is shown and the screen says so. */
 const NEED_COL={guard:'need_guard_photo',gps:'need_gps_photo',safety:'need_safety_photo',tone:'tone'};
-const blankSetup=()=>({ready:false,loading:false,failed:false,parkings:[],units:[],gates:[],products:[],users:[],need:{guard:true,gps:false,safety:false,tone:true}});
+const blankSetup=()=>({ready:false,loading:false,failed:false,parkings:[],parkingUnits:[],units:[],gates:[],products:[],users:[],need:{guard:true,gps:false,safety:false,tone:true}});
 let D=blankSetup();
 const clearSetup=()=>{D=blankSetup()};
 async function loadSetup(){
  const q=(t,c)=>sb.from(t).select(c),admin=ME?.role=='admin',who=ME;
  const r=await Promise.all([q('parkings','id,name'),q('units','id,name'),q('gates','id,unit_id,name'),q('products','id,gate_id,direction,name'),
-  q('settings','need_guard_photo,need_gps_photo,need_safety_photo,tone').maybeSingle(),
+  q('parking_units','parking_id,unit_id'),q('settings','need_guard_photo,need_gps_photo,need_safety_photo,tone').maybeSingle(),
   admin?q('profiles','id,user_id,name,role,parking_id,gate_id,active,must_change_password'):Promise.resolve({data:[]})]);
  if(ME!==who)return;   /* signed out or another user meanwhile */
- const [p,u,g,pr,s,us]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
+ const [p,u,g,pr,pu,s,us]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
  const gates=g.map(x=>({id:x.id,unit:x.unit_id,name:x.name})).sort(by),gate=id=>gates.find(x=>x.id==id);
- Object.assign(D,{ready:true,failed:false,parkings:p.sort(by),units:u.sort(by),gates,
+ Object.assign(D,{ready:true,failed:false,parkings:p.sort(by),parkingUnits:pu.map(x=>({parking:x.parking_id,unit:x.unit_id})),units:u.sort(by),gates,
   products:pr.map(x=>({id:x.id,name:x.name,dir:x.direction,gateId:x.gate_id,gate:gate(x.gate_id)?.name||'',unit:gate(x.gate_id)?.unit||''})).sort(by),
   users:us.sort(by),need:s?{guard:s.need_guard_photo,gps:s.need_gps_photo,safety:s.need_safety_photo,tone:s.tone}:D.need})}
 async function dbAdd(table,row){must(await sb.from(table).insert(row))}
 async function dbDelete(table,id,used){const r=await sb.from(table).delete().eq('id',id);if(r.error)throw dbError(r.error,used)}
+/* A new parking with its units. The parking is saved first, then its units. */
+async function dbAddParking(name,units){
+ const p=must(await sb.from('parkings').insert({name}).select('id').single());
+ if(units.length&&(await sb.from('parking_units').insert(units.map(unit_id=>({parking_id:p.id,unit_id})))).error)throw Error(name+' added, but its units were not saved. Tick them again.')}
+/* Tick adds the unit to the parking, untick removes it (rows are never updated). */
+async function dbParkingUnit(parking_id,unit_id,on){
+ const r=on?await sb.from('parking_units').insert({parking_id,unit_id}):await sb.from('parking_units').delete().eq('parking_id',parking_id).eq('unit_id',unit_id);
+ if(r.error&&!(on&&r.error.code=='23505'))throw dbError(r.error)}   /* already assigned on another screen: fine */
 async function dbSetting(k,v){must(await sb.from('settings').update({[NEED_COL[k]]:v}).eq('id',1))}
 /* Server function for users: create, reset, set_active. The password goes only in this request. */
 async function adminUsers(action,body){
@@ -152,6 +161,6 @@ async function startLive(onChange,onStatus){
  try{await sb.realtime.setAuth(session.access_token)}catch(e){}
  if(LIVE||!ME)return;   /* started twice, or signed out meanwhile */
  const ch=LIVE=sb.channel('vms-live');
- for(const table of ['trucks','popup_seen','settings','parkings','units','gates','products'])ch.on('postgres_changes',{event:'*',schema:'public',table},()=>{if(ch===LIVE)onChange(table)});
+ for(const table of ['trucks','popup_seen','settings','parkings','parking_units','units','gates','products'])ch.on('postgres_changes',{event:'*',schema:'public',table},()=>{if(ch===LIVE)onChange(table)});
  ch.subscribe(s=>onStatus(s,ch))}
 function stopLive(){if(LIVE){sb.removeChannel(LIVE).catch(()=>{});LIVE=null}}

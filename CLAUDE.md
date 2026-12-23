@@ -35,6 +35,7 @@ Replace localStorage with Supabase, so users on different phones work on the sam
 10. Sales and Marketing see the status of all trucks. Every other role sees only what its own work needs.
 11. One truck number can have only one open record at a time.
 12. Photos: Guard, GPS and Safety can add photos by camera or file. The admin decides in Setup for which of them it is mandatory.
+13. Each parking has its own units. The admin ticks them per parking in Setup (one unit can belong to several parkings). The guard sees only the units of the own parking; the database refuses a truck for a unit that is not assigned to the guard's parking.
 
 Not decided yet by the client, so keep today's behaviour and do not invent rules: what happens after a reject (today: on hold), products of two gates in one truck, QAD for inward trucks, gates and products of Unit-03 and Unit-05.
 
@@ -62,7 +63,7 @@ Not decided yet by the client, so keep today's behaviour and do not invent rules
 
 ## Database
 
-Tables: `profiles`, `parkings`, `units`, `gates`, `products`, `trucks`, `truck_products`, `truck_photos`, `truck_log`, `settings`, `popup_seen`. Use ids for links between tables, not names. Save product and gate names on the truck as well, so old records stay correct after a rename. Write every action to `truck_log` with user and time. Keep all SQL in `supabase/migrations/`.
+Tables: `profiles`, `parkings`, `parking_units`, `units`, `gates`, `products`, `trucks`, `truck_products`, `truck_photos`, `truck_log`, `settings`, `popup_seen`. Use ids for links between tables, not names. Save product and gate names on the truck as well, so old records stay correct after a rename. Write every action to `truck_log` with user and time. Keep all SQL in `supabase/migrations/`.
 
 Use Supabase Realtime so another user's change appears without a refresh. After a lost connection, load again. Keep the tone and the "new truck" message working.
 
@@ -76,6 +77,7 @@ Use Supabase Realtime so another user's change appears without a refresh. After 
 
 Steps:
 1. DONE on 23 Dec 2026: Supabase project `vms-app` (Mumbai, free plan), public sign-up off, `supabase/migrations/20261223100000_vms_start.sql` already run in the SQL Editor, URL and publishable key in `js/supabase-config.js`. Do not run this file again. It was run by hand, so before the first `supabase db push` mark it as applied with `supabase migration repair --status applied 20261223100000`. Read the file first: the app must call its functions (`create_entry`, `set_gps`, `set_safety`, `send_to_qad`, `qad_done`, `set_sales`, `set_priority`, `call_to_gate`, `gate_entry`, `popup_later`). New database changes go in a new migration file. The first admin exists too: email vmsadmin@gmail.com, User ID `admin`, `must_change_password` true. A User ID login must also work for this user, although the email is a real one.
+   Also run by hand already, kept only as a record: `supabase/migrations/20261223173000_parking_units.sql` (units of each parking). Do not run it again; before the first `supabase db push` mark it applied too: `supabase migration repair --status applied 20261223173000`. `parking_units` has no update permission: a tick inserts a row, an untick deletes it.
 2. DONE: Login, first password change, sign out, change password.
 3. Admin portal: parking, units, gates, products, rules, users. (Branch `step-3`.)
 4. Truck flow for all roles on live data, with Realtime, popup and tone. (Built together with step 5 on branch `final`, waiting for the user's test on the real project.)

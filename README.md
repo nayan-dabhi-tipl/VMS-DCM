@@ -10,13 +10,13 @@ GitHub Pages par chalta hai. Local me: VS Code me folder kholo, **Live Server** 
 
 Database bilkul khali shuru hota hai. Koi sample data nahi, koi "load list" button nahi. Sab Admin haath se dalta hai:
 
-1. **Setup:** Parking, Units, Gates add karo. Rules me batao ki Guard, GPS aur Safety ke liye photo zaroori hai ya nahi.
+1. **Setup:** pehle Units, fir Parking (har parking ke units tick karo; ek unit kai parking me ho sakta hai), fir Gates. Rules me batao ki Guard, GPS aur Safety ke liye photo zaroori hai ya nahi.
 2. **Products:** ek ek karke add karo, har product ke saath gate aur type (Outward / Inward).
 3. **Users:** naam, User ID, role, temporary password. Guard, GPS, Safety ko parking do. Call to Gate ko gate do. Har naya user pehli baar me apna password badlega.
 
 ## Truck ka flow
 
-Guard entry karta hai (Type, Unit, Product, Truck, Photo, Review). Fir GPS (sirf Outward), Safety (zaroorat ho to QAD), Sales (sirf Outward) kisi bhi order me kaam karte hain. Sab OK hone par truck gate ko dikhta hai. High / Urgent truck par gate me popup aur tone. Gate "Call to gate" karta hai, guard ko dikhta hai, fir gate entry se record band.
+Guard entry karta hai (Type, Unit, Product, Truck, Photo, Review). Unit me sirf guard ki apni parking ke units aate hain. Fir GPS (sirf Outward), Safety (zaroorat ho to QAD), Sales (sirf Outward) kisi bhi order me kaam karte hain. Sab OK hone par truck gate ko dikhta hai. High / Urgent truck par gate me popup aur tone. Gate "Call to gate" karta hai, guard ko dikhta hai, fir gate entry se record band.
 
 - Har badlav database function se hota hai. Browser truck table seedha nahi badal sakta.
 - Dusre user ka badlav bina refresh dikhta hai (Supabase Realtime). Internet wapas aane par aur app dobara kholne par data dobara load hota hai.

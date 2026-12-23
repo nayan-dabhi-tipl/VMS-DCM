@@ -20,17 +20,18 @@ const BASE=`http://localhost:${PORT}`;
 /* ---------- seed data ---------- */
 const id=()=>crypto.randomUUID(),ago=d=>new Date(Date.now()-d*864e5).toISOString();
 function seed(){
- const P1=id(),P2=id(),U1=id(),U4=id(),G1=id(),G2=id(),G3=id();
+ const P1=id(),P2=id(),P3=id(),U1=id(),U3=id(),U4=id(),G1=id(),G2=id(),G3=id();
  const prod=(g,dir,name)=>({id:id(),gate_id:g,direction:dir,name});
  const products=[prod(G1,'out','Flakes'),prod(G1,'out','HCL'),prod(G2,'out','Chlorine'),prod(G1,'in','Salt - domestic'),prod(G3,'in','SAND')];
  const users=[],profiles=[];
  const user=(uidv,role,extra={},email)=>{const i=id();users.push({id:i,email:email||uidv+'@vms.tavishinfotech.com',password:'Test@1234'});profiles.push({id:i,user_id:uidv,name:uidv.replace(/\d/,' $&').replace(/^./,c=>c.toUpperCase()),role,parking_id:null,gate_id:null,active:true,must_change_password:false,...extra});return i};
- user('admin','admin',{},'vmsadmin@gmail.com');user('guard1','guard',{parking_id:P1});user('guard2','guard',{parking_id:P2});user('gps1','gps',{parking_id:P1});
+ user('admin','admin',{},'vmsadmin@gmail.com');user('guard1','guard',{parking_id:P1});user('guard2','guard',{parking_id:P2});user('guard3','guard',{parking_id:P3});user('gps1','gps',{parking_id:P1});
  user('safety1','safety',{parking_id:P1});user('qad1','qad');user('sales1','sales');user('mkt1','marketing');user('gate1','gate',{gate_id:G1});user('gate2','gate',{gate_id:G2});
  const trucks=[],truck_products=[];let seq=0;
- for(let i=1;i<=60;i++){const n=++seq;trucks.push({id:n,truck_no:`OLD ${String(i).padStart(4,'0')}`,truck_key:`OLD${String(i).padStart(4,'0')}`,direction:'in',unit_id:U1,gate_id:G1,parking_id:P1,unit_name:'Unit-01',gate_name:'MG-1',parking_name:'Parking 1',driver_name:'Old Driver',driver_mobile:'9000000000',gps:null,safety:'ok',sales:null,qad:null,priority:0,priority_by:null,entered_at:ago(3+i/100),called_at:ago(3+i/200),closed_at:ago(3-i/1000)});truck_products.push({truck_id:n,product_id:products[3].id,product_name:'Salt - domestic'})}
- {const n=++seq;trucks.push({id:n,truck_no:'GJ01 ZZ 9876',truck_key:'GJ01ZZ9876',direction:'in',unit_id:U1,gate_id:G1,parking_id:P1,unit_name:'Unit-01',gate_name:'MG-1',parking_name:'Parking 1',driver_name:'Ramesh Old',driver_mobile:'9000000001',gps:null,safety:'ok',sales:null,qad:null,priority:0,priority_by:null,entered_at:ago(10),called_at:ago(10),closed_at:ago(9.9)})}
- return{rev:0,seq,users,profiles,parkings:[{id:P1,name:'Parking 1'},{id:P2,name:'Parking 2'}],units:[{id:U1,name:'Unit-01'},{id:U4,name:'Unit-4'}],gates:[{id:G1,unit_id:U1,name:'MG-1'},{id:G2,unit_id:U1,name:'MG-2'},{id:G3,unit_id:U4,name:'Unit-4 gate'}],
+ for(let i=1;i<=60;i++){const n=++seq;trucks.push({id:n,truck_no:`OLD ${String(i).padStart(4,'0')}`,truck_key:`OLD${String(i).padStart(4,'0')}`,direction:'in',unit_id:U1,gate_id:G1,parking_id:P1,unit_name:'Unit-01',gate_name:'MG-1',parking_name:'Birla',driver_name:'Old Driver',driver_mobile:'9000000000',gps:null,safety:'ok',sales:null,qad:null,priority:0,priority_by:null,entered_at:ago(3+i/100),called_at:ago(3+i/200),closed_at:ago(3-i/1000)});truck_products.push({truck_id:n,product_id:products[3].id,product_name:'Salt - domestic'})}
+ {const n=++seq;trucks.push({id:n,truck_no:'GJ01 ZZ 9876',truck_key:'GJ01ZZ9876',direction:'in',unit_id:U1,gate_id:G1,parking_id:P1,unit_name:'Unit-01',gate_name:'MG-1',parking_name:'Birla',driver_name:'Ramesh Old',driver_mobile:'9000000001',gps:null,safety:'ok',sales:null,qad:null,priority:0,priority_by:null,entered_at:ago(10),called_at:ago(10),closed_at:ago(9.9)})}
+ return{rev:0,seq,users,profiles,parkings:[{id:P1,name:'Birla'},{id:P2,name:'Kota'},{id:P3,name:'Empty yard'}],units:[{id:U1,name:'Unit-01'},{id:U3,name:'Unit-03'},{id:U4,name:'Unit-4'}],
+  parking_units:[{parking_id:P1,unit_id:U1},{parking_id:P1,unit_id:U3},{parking_id:P2,unit_id:U1},{parking_id:P2,unit_id:U4}],gates:[{id:G1,unit_id:U1,name:'MG-1'},{id:G2,unit_id:U1,name:'MG-2'},{id:G3,unit_id:U4,name:'Unit-4 gate'}],
   products,settings:{id:1,need_guard_photo:true,need_gps_photo:false,need_safety_photo:false,tone:true},trucks,truck_products,truck_photos:[],truck_log:[],popup_seen:[],objects:[]}}
 
 /* ---------- files to upload ---------- */
@@ -71,7 +72,7 @@ const HELP=`window.T={q:s=>document.querySelector(s),qa:s=>[...document.querySel
  overflow(){const m=document.querySelector('main')||document.querySelector('.login');let worst=Math.max(document.documentElement.scrollWidth-innerWidth,m?m.scrollWidth-m.clientWidth:0),who='';
   for(const e of document.querySelectorAll('#view *')){const r=e.getBoundingClientRect();if(r.width&&r.right-innerWidth>worst){worst=r.right-innerWidth;who=e.tagName+'.'+e.className+' '+(e.textContent||'').slice(0,30)}}
   return worst>0?worst+' '+who:0}};
- window.__beeps=0;window.beep=()=>window.__beeps++;`;
+ window.__beeps=0;window.beep=()=>window.__beeps++;window.__errs=[];addEventListener('error',e=>__errs.push(e.message));window.errorsOfPage=()=>__errs.join(';');`;
 async function open(p,who){
  await send('Page.navigate',{url:BASE+'/__blank'},p.s);await until(p,`location.pathname=='/__blank'&&document.readyState=='complete'`);
  if(who)await ev(p,`sessionStorage.setItem('fakesession',JSON.parse(localStorage.getItem('fakedb')).users.find(u=>u.email.startsWith('${who}')).id)`);
@@ -91,7 +92,7 @@ try{
  await ev(guard,`T.type('lid','GUARD1');T.type('lpw','Test@1234');T.click('#loginForm [type=submit]')`);
  ok('guard signs in with the User ID',await until(guard,`!!document.querySelector('nav')`));
  await ev(guard,HELP);
- ok('guard sees the dashboard, not the old "not open yet" screen',await until(guard,`document.querySelector('main').textContent.includes('New truck entry')&&!document.body.textContent.includes('not open yet')`));
+ ok('guard sees the dashboard, not the old "not open yet" screen',await until(guard,`document.querySelector('main').textContent.includes('New truck entry')&&!document.body.textContent.includes('not open yet')`),await ev(guard,`document.querySelector('main')?.textContent.slice(0,120)+' / '+errorsOfPage()`).catch(e=>e.message));
 
  /* ---------- admin: no client list button, products added by hand ---------- */
  await open(admin,'vmsadmin');
@@ -247,6 +248,32 @@ try{
  /* ---------- sign out clears the data ---------- */
  await ev(qad,`T.click('[data-a=logout]')`);
  ok('sign out shows the login and clears trucks',await until(qad,`!!document.getElementById('loginForm')&&S.trucks.length==0`));
+
+ /* ---------- each parking has its own units ---------- */
+ const unitsShown=async p=>{await ev(p,`T.nav('entry');U.draft=blankDraft();U.draft.dir='out';U.draft.step=2;draw(1)`);return ev(p,`T.qa('.opt[data-a=unit]').map(b=>b.firstChild.textContent).join(',')`)};
+ let u=await unitsShown(guard);ok('Birla guard sees only the units of Birla',u=='Unit-01,Unit-03',u);
+ const guard2=await page('guard2',360,740);await open(guard2,'guard2');
+ u=await unitsShown(guard2);ok('Kota guard sees the units of Kota; Unit-01 is in both parkings',u=='Unit-01,Unit-4',u);
+ const guard3=await page('guard3',360,740);await open(guard3,'guard3');
+ u=await unitsShown(guard3);ok('parking without units: guard gets the message, no unit buttons',u==''&&await ev(guard3,`T.q('.stepb').textContent.includes('No units are assigned to your parking. Ask the admin.')`),u);
+ await ev(admin,`T.nav('setup')`);
+ ok('Setup: parking without units shows "No units assigned"',await until(admin,`(()=>{const pk=T.qa('.pk');const of=n=>pk.find(x=>x.querySelector('strong').textContent==n);return of('Empty yard').textContent.includes('No units assigned')&&!of('Birla').textContent.includes('No units assigned')&&of('Birla').querySelectorAll('input:checked').length==2})()`));
+ ok('database refuses a truck for a unit not assigned to the parking',await ev(guard,`sb.rpc('create_entry',{p_direction:'in',p_products:[T.db().products.find(p=>p.name=='SAND').id],p_truck_no:'RJ14 AA 1111',p_driver_name:'A',p_driver_mobile:'9000000009',p_photos:[]}).then(r=>r.error?.message)`)=='This unit is not assigned to your parking.');
+ const pid=n=>`T.db().parkings.find(p=>p.name=='${n}').id`,unid=n=>`T.db().units.find(u=>u.name=='${n}').id`;
+ await ev(admin,`document.getElementById('pu-'+${pid('Birla')}+'-'+${unid('Unit-4')}).click()`);
+ ok('tick adds the unit (insert)',await until(admin,`T.db().parking_units.some(x=>x.parking_id==${pid('Birla')}&&x.unit_id==${unid('Unit-4')})&&T.toast().includes('Unit-4 added to Birla')`));
+ ok('Birla guard gets the new unit live',await until(guard,`T.qa('.opt[data-a=unit]').map(b=>b.firstChild.textContent).join(',')=='Unit-01,Unit-03,Unit-4'`),await ev(guard,`T.qa('.opt[data-a=unit]').map(b=>b.firstChild.textContent).join(',')`));
+ await ev(admin,`document.getElementById('pu-'+${pid('Birla')}+'-'+${unid('Unit-03')}).click()`);
+ ok('untick removes the unit (delete)',await until(admin,`!T.db().parking_units.some(x=>x.parking_id==${pid('Birla')}&&x.unit_id==${unid('Unit-03')})&&T.toast().includes('Unit-03 removed from Birla')`));
+ ok('Birla guard loses the unit live; Kota keeps its own',await until(guard,`T.qa('.opt[data-a=unit]').map(b=>b.firstChild.textContent).join(',')=='Unit-01,Unit-4'`)&&(await unitsShown(guard2))=='Unit-01,Unit-4');
+ await ev(admin,`T.type('kname','Nagda');document.getElementById('nu-'+${unid('Unit-03')}).click();T.click('[data-a=addParking]')`);
+ ok('new parking is saved with the units ticked in the form',await until(admin,`(()=>{const p=T.db().parkings.find(p=>p.name=='Nagda');return p&&T.db().parking_units.filter(x=>x.parking_id==p.id).map(x=>x.unit_id).join()==${unid('Unit-03')}&&T.toast().includes('Nagda added')})()`));
+ ok('the form is empty again after the new parking',await ev(admin,`!document.getElementById('kname').value&&!T.qa('[data-nu]').some(i=>i.checked)`));
+ await ev(admin,`(()=>{const b=T.qa('.pk').find(x=>x.querySelector('strong').textContent=='Nagda').querySelector('[data-a=del]');b.click();return 1})()`);
+ await ev(admin,`(()=>{T.qa('.pk').find(x=>x.querySelector('strong').textContent=='Nagda').querySelector('[data-a=del]').click();return 1})()`);
+ ok('deleting a parking removes its unit assignments too (fake copies on delete cascade)',await until(admin,`!T.db().parkings.some(p=>p.name=='Nagda')&&T.db().parking_units.every(x=>T.db().parkings.some(p=>p.id==x.parking_id))`));
+ await ev(guard3,`sessionStorage.setItem('fakeFailTable','parking_units')`);await send('Page.reload',{},guard3.s);await until(guard3,`document.readyState=='complete'&&typeof D!='undefined'`);
+ ok('units of the parking cannot load: error shown, no units listed',await until(guard3,`document.querySelector('main')?.textContent.includes('Cannot load the data')&&!document.querySelector('.opt[data-a=unit]')`),await ev(guard3,`document.querySelector('main')?.textContent.slice(0,80)`));
 
  /* ---------- http on a phone (192.168.x.x): no crypto.randomUUID ---------- */
  /* the page is opened over plain http on this computer's network address, like a phone on Wi-Fi */

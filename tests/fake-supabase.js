@@ -6,7 +6,7 @@
 const KEY='fakedb';
 const load=()=>JSON.parse(localStorage.getItem(KEY));
 const save=(db,tables)=>{db.rev=(db.rev||0)+1;db.changed=tables;localStorage.setItem(KEY,JSON.stringify(db));emitLocal(tables)};
-const stats=window.__fake={rpc:[],uploads:0,fail:null,failCode:'P0001'};
+const stats=window.__fake={rpc:[],uploads:0,fail:null,failCode:'P0001',failTable:sessionStorage.getItem('fakeFailTable')};
 const err=(message,code='P0001')=>({message,code,details:null,hint:null});
 const now=()=>new Date().toISOString();
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
@@ -56,24 +56,31 @@ class Q{
  order(c,o={}){this.ord=[c,o.ascending!==false];return this}
  limit(n){this.lim=n;return this}
  range(a,b){this.rng=[a,b];return this}
- maybeSingle(){this.single=true;return this}
+ maybeSingle(){this.one=true;return this}
+ single(){this.one=true;return this}
  insert(rows){this.op='insert';this.rows=Array.isArray(rows)?rows:[rows];return this}
  update(v){this.op='update';this.vals=v;return this}
  delete(){this.op='delete';return this}
  then(ok,no){return this.run().then(ok,no)}
  async run(){await new Promise(r=>setTimeout(r,15));const db=load(),T=this.table;
   if(stats.offline)return{data:null,error:{message:'TypeError: Failed to fetch'}};
+  if(stats.failTable==T)return{data:null,error:err('permission denied for table '+T,'42501')};
   if(this.op!='select'){
    const p=prof(db);
    if(T=='settings'){if(p?.role!='admin')return{data:null,error:err('permission denied','42501')};Object.assign(db.settings,this.vals);save(db,[T]);return{data:null,error:null}}
-   if(p?.role!='admin'||!['parkings','units','gates','products'].includes(T))return{data:null,error:err('new row violates row-level security policy','42501')};
-   if(this.op=='insert'){const made=[];for(const r of this.rows){const x={id:uid(),...r};
-     const dup=T=='products'?db.products.some(y=>y.gate_id==x.gate_id&&y.direction==x.direction&&y.name.toLowerCase()==x.name.toLowerCase()):db[T].some(y=>y.name.toLowerCase()==x.name.toLowerCase());
+   if(p?.role!='admin'||!['parkings','units','gates','products','parking_units'].includes(T)||(T=='parking_units'&&this.op=='update'))return{data:null,error:err('new row violates row-level security policy','42501')};
+   if(this.op=='insert'){const made=[];for(const r of this.rows){const x=T=='parking_units'?{...r}:{id:uid(),...r};
+     if(T=='parking_units'&&(!db.parkings.some(y=>y.id==x.parking_id)||!db.units.some(y=>y.id==x.unit_id)))return{data:null,error:err('foreign key','23503')};
+     const dup=T=='parking_units'?db.parking_units.some(y=>y.parking_id==x.parking_id&&y.unit_id==x.unit_id):T=='products'?db.products.some(y=>y.gate_id==x.gate_id&&y.direction==x.direction&&y.name.toLowerCase()==x.name.toLowerCase()):db[T].some(y=>y.name.toLowerCase()==x.name.toLowerCase());
      if(dup)return{data:null,error:err('duplicate key','23505')};made.push(x)}
-    db[T].push(...made);save(db,[T]);return{data:this.ret?made:null,error:null}}
+    db[T].push(...made);save(db,[T]);return{data:this.ret?(this.one?made[0]:made):null,error:null}}
    if(this.op=='delete'){const keep=db[T].filter(r=>!this.f.every(f=>f(r)));const gone=db[T].filter(r=>this.f.every(f=>f(r)));
     const used=gone.some(g=>T=='parkings'?db.profiles.some(p=>p.parking_id==g.id)||db.trucks.some(t=>t.parking_id==g.id):T=='units'?db.gates.some(x=>x.unit_id==g.id):T=='gates'?db.products.some(x=>x.gate_id==g.id)||db.profiles.some(p=>p.gate_id==g.id)||db.trucks.some(t=>t.gate_id==g.id):false);
-    if(used)return{data:null,error:err('foreign key','23503')};db[T]=keep;save(db,[T]);return{data:null,error:null}}}
+    if(used)return{data:null,error:err('foreign key','23503')};db[T]=keep;
+    /* on delete cascade: the units of a deleted parking, the parkings of a deleted unit */
+    const ids=gone.map(g=>g.id),col=T=='parkings'?'parking_id':T=='units'?'unit_id':null;
+    if(col)db.parking_units=db.parking_units.filter(x=>!ids.includes(x[col]));
+    save(db,col?[T,'parking_units']:[T]);return{data:null,error:null}}}
   let rows=visible(db,T).filter(r=>this.f.every(f=>f(r)));
   if(this.ord){const [c,asc]=this.ord;rows=rows.slice().sort((a,b)=>(a[c]>b[c]?1:a[c]<b[c]?-1:0)*(asc?1:-1))}
   if(this.rng)rows=rows.slice(this.rng[0],this.rng[1]+1);if(this.lim)rows=rows.slice(0,this.lim);
@@ -81,7 +88,7 @@ class Q{
   rows=rows.map(r=>{const o={};const cols=this.cols.replace(/,?\w+\([^)]*\)/,'').split(',').map(s=>s.trim()).filter(Boolean);
    for(const c of cols)if(c=='*')Object.assign(o,r);else o[c]=r[c];
    if(emb)o[emb[1]]=db[emb[1]].filter(x=>x.truck_id==r.id).map(x=>Object.fromEntries(emb[2].split(',').map(k=>[k,x[k]])));return o});
-  if(this.single)return{data:rows[0]||null,error:null};
+  if(this.one)return{data:rows[0]||null,error:null};
   return{data:rows,error:null}}}
 
 /* ---------- truck functions, same rules as the SQL ---------- */
@@ -107,6 +114,8 @@ const F={
   if(!pr.length||pr.length!=new Set(p_products).size)throw err('Select the products again.');
   if(new Set(pr.map(x=>x.gate_id)).size>1)throw err('Products of two gates cannot go in one entry.');
   const g=db.gates.find(x=>x.id==pr[0].gate_id),u=db.units.find(x=>x.id==g.unit_id),k=no.replace(/[^A-Z0-9]/g,'');
+  /* trigger check_parking_unit (before insert on trucks) */
+  if(!db.parking_units.some(x=>x.parking_id==p.parking_id&&x.unit_id==u.id))throw err('This unit is not assigned to your parking.');
   if(db.trucks.some(t=>!t.closed_at&&t.truck_key==k))throw err('This truck already has an open entry.');
   const id=++db.seq;const out=p_direction=='out';
   db.trucks.push({id,truck_no:no,truck_key:k,direction:p_direction,unit_id:u.id,gate_id:g.id,parking_id:p.parking_id,unit_name:u.name,gate_name:g.name,parking_name:db.parkings.find(x=>x.id==p.parking_id).name,

@@ -148,3 +148,7 @@ form .err:empty{display:none}
 .steps button:not([aria-current]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .foot .btn{flex:1 1 0}
 .me button{font-size:12px}.me button+button{margin-left:10px}}
+/* units of each parking */
+.pk{border-bottom:1px solid var(--line)}.pk .li{border:0}
+.pu{display:flex;flex-wrap:wrap;gap:0 18px;padding-bottom:6px}.pu .sw{min-height:44px}
+.nou{color:var(--mute);font-size:14px}
