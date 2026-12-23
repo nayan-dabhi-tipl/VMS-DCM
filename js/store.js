@@ -1,28 +1,13 @@
-/* All reading and writing of data is here.
-   Trucks: still in this browser (localStorage) until Step 4.
-   Parking, units, gates, products, rules and users: only from the database (see D below). */
-const DATA_KEY='vms-data-v1',SESSION_KEY='vms-session-v1';
+/* All reading and writing of data is here. Everything comes from Supabase; nothing about trucks is kept in the browser.
+   Only this tab's screen state (open tab, search, the half-filled entry form) stays in sessionStorage. */
+const SESSION_KEY='vms-session-v1';
+try{localStorage.removeItem('vms-data-v1')}catch(e){}   /* trucks of the old test version, no longer used */
 
-const blankData=()=>({trucks:[],ack:{}});
-
-let S=blankData();   /* shared data, same for every user */
-let U={tab:'home',q:'',f:'all',pics:{},draft:{dir:'',unit:'',items:[],no:'',driver:'',phone:'',docs:[],err:''}};   /* this tab only */
-let undoData=null,lastSaved=null;
-
-/* Only trucks are read from the browser; old lists saved here before Step 3 are ignored and dropped at the next save. */
-function loadData(){try{const d=JSON.parse(localStorage.getItem(DATA_KEY));S={trucks:Array.isArray(d?.trucks)?d.trucks:[],ack:d?.ack||{}}}catch(e){S=blankData()}}
-function saveData(before){
- const now=JSON.stringify(S);
- try{localStorage.setItem(DATA_KEY,now)}catch(e){S=JSON.parse(before);return false}
- undoData=before;lastSaved=now;return true}
-function undoLast(){
- if(!undoData||localStorage.getItem(DATA_KEY)!==lastSaved)return false;
- localStorage.setItem(DATA_KEY,undoData);undoData=null;loadData();return true}
-function onDataChange(fn){addEventListener('storage',e=>{if(e.key===DATA_KEY)fn()})}
-
-function saveSession(){try{sessionStorage.setItem(SESSION_KEY,JSON.stringify(U))}catch(e){}}
+const blankDraft=()=>({dir:'',unit:'',items:[],no:'',driver:'',phone:'',err:''});
+let U={tab:'home',q:'',f:'all',draft:blankDraft()};   /* this tab only */
+function saveSession(){try{sessionStorage.setItem(SESSION_KEY,JSON.stringify({...U,busy:undefined}))}catch(e){}}
 try{U=Object.assign(U,JSON.parse(sessionStorage.getItem(SESSION_KEY)))}catch(e){}
-loadData();
+{const uuid=/^[0-9a-f-]{36}$/i;U.draft=Object.assign(blankDraft(),U.draft);U.draft.items=(U.draft.items||[]).filter(x=>uuid.test(x));delete U.draft.docs;delete U.pics}
 
 /* ---------- Sign in with Supabase Auth ---------- */
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
@@ -64,21 +49,29 @@ async function changePassword(current,password){
 /* The session ended (signed out in another tab, or removed by a password change on another device). */
 function onSignedOut(fn){sb.auth.onAuthStateChange(ev=>{if(ev=='SIGNED_OUT'&&ME){ME=null;setTimeout(fn)}})}
 
-/* ---------- Setup data from the database: parking, units, gates, products, rules, users ---------- */
+/* ---------- Errors ---------- */
+const offline=e=>!e?.code&&/fetch|network|load failed|timed? ?out/i.test(e?.message||'');
+/* Database error to a short message. used: message for a row that is still in use. */
+function dbError(e,used){const c=e?.code||'';
+ return Error(c=='P0001'?e.message:c=='23505'?'This name already exists.':c=='23503'?(used||'Cannot delete. It is still in use.'):c=='23514'?'Enter a valid name.'
+  :c=='PGRST301'||c=='PGRST303'?'Please sign in again.':c=='42501'||c.startsWith('PGRST3')?'Only the admin can do this.':offline(e)?OFFLINE:'Something went wrong. Try again.')}
+const must=r=>{if(r.error)throw dbError(r.error);return r.data};
+/* Truck actions: the message of the database function (code P0001) is shown as it is. */
+async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args);
+ if(error)throw Error(error.code=='P0001'?error.message:error.code=='PGRST301'||error.code=='PGRST303'?'Please sign in again.':offline(error)?OFFLINE:'Something went wrong. Try again.');
+ return data}
+
+/* ---------- Setup data: parking, units, gates, products, rules, users ---------- */
 const NEED_COL={guard:'need_guard_photo',gps:'need_gps_photo',safety:'need_safety_photo',tone:'tone'};
 const blankSetup=()=>({ready:false,loading:false,failed:false,parkings:[],units:[],gates:[],products:[],users:[],need:{guard:true,gps:false,safety:false,tone:true}});
 let D=blankSetup();
 const clearSetup=()=>{D=blankSetup()};
-/* Database error to a short message. used: message for a row that is still in use. */
-function dbError(e,used){const c=e?.code||'';
- return Error(c=='23505'?'This name already exists.':c=='23503'?(used||'Cannot delete. It is still in use.'):c=='23514'?'Enter a valid name.'
-  :c=='42501'||c.startsWith('PGRST3')?'Only the admin can do this.':!c&&/fetch|network|load failed/i.test(e?.message||'')?OFFLINE:'Something went wrong. Try again.')}
-const must=r=>{if(r.error)throw dbError(r.error);return r.data};
 async function loadSetup(){
- const q=(t,c)=>sb.from(t).select(c),admin=ME?.role=='admin';
+ const q=(t,c)=>sb.from(t).select(c),admin=ME?.role=='admin',who=ME;
  const r=await Promise.all([q('parkings','id,name'),q('units','id,name'),q('gates','id,unit_id,name'),q('products','id,gate_id,direction,name'),
   q('settings','need_guard_photo,need_gps_photo,need_safety_photo,tone').maybeSingle(),
   admin?q('profiles','id,user_id,name,role,parking_id,gate_id,active,must_change_password'):Promise.resolve({data:[]})]);
+ if(ME!==who)return;   /* signed out or another user meanwhile */
  const [p,u,g,pr,s,us]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
  const gates=g.map(x=>({id:x.id,unit:x.unit_id,name:x.name})).sort(by),gate=id=>gates.find(x=>x.id==id);
  Object.assign(D,{ready:true,failed:false,parkings:p.sort(by),units:u.sort(by),gates,
@@ -87,21 +80,76 @@ async function loadSetup(){
 async function dbAdd(table,row){must(await sb.from(table).insert(row))}
 async function dbDelete(table,id,used){const r=await sb.from(table).delete().eq('id',id);if(r.error)throw dbError(r.error,used)}
 async function dbSetting(k,v){must(await sb.from('settings').update({[NEED_COL[k]]:v}).eq('id',1))}
-/* Adds the units, gates and products of the client list that are not there yet. Returns the number of new products. */
-async function loadClientList(list){
- const low=s=>s.trim().toLowerCase();
- let units=[...D.units];
- const newU=[...new Set(list.map(x=>x[0]))].filter(n=>!units.some(u=>low(u.name)==low(n)));
- if(newU.length)units=units.concat(must(await sb.from('units').insert(newU.map(name=>({name}))).select('id,name')));
- let gates=D.gates.map(g=>({id:g.id,name:g.name}));const newG=[];
- for(const [u,g] of list)if(!gates.some(x=>low(x.name)==low(g))&&!newG.some(x=>low(x.name)==low(g)))newG.push({name:g,unit_id:units.find(x=>low(x.name)==low(u)).id});
- if(newG.length)gates=gates.concat(must(await sb.from('gates').insert(newG).select('id,name')));
- const have=new Set(D.products.map(p=>p.gateId+'|'+p.dir+'|'+low(p.name))),rows=[];
- for(const [,g,dir,names] of list){const gid=gates.find(x=>low(x.name)==low(g)).id;
-  for(const name of names.split('|')){const k=gid+'|'+dir+'|'+low(name);if(!have.has(k)){have.add(k);rows.push({gate_id:gid,direction:dir,name})}}}
- if(rows.length)must(await sb.from('products').insert(rows));
- return rows.length}
 /* Server function for users: create, reset, set_active. The password goes only in this request. */
 async function adminUsers(action,body){
  const {error}=await sb.functions.invoke('admin-users',{body:{action,...body}});
  if(error){let m='';try{m=(await error.context.json()).error}catch(e){}throw Error(m||OFFLINE)}}
+
+/* ---------- Trucks ----------
+   Loaded: every open truck and every truck closed today. Older closed trucks come only with "Load more" or a search.
+   The database decides which trucks this user may see. */
+const TRUCK_COLS='id,truck_no,direction,unit_id,gate_id,parking_id,unit_name,gate_name,parking_name,driver_name,driver_mobile,gps,safety,sales,qad,priority,priority_by,entered_at,called_at,closed_at,truck_products(product_id,product_name)';
+const blankTrucks=()=>({ready:false,failed:false,trucks:[],old:new Map(),seen:{},more:true,moreN:0,at:0});
+let S=blankTrucks();
+const clearTrucks=()=>{S=blankTrucks()};
+const ms=s=>s?Date.parse(s):0;
+const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.toISOString()};
+const toTruck=r=>{const m=r.driver_mobile||'',pr=(r.truck_products||[]).slice().sort((a,b)=>a.product_name.localeCompare(b.product_name));
+ return{id:r.id,no:r.truck_no,dir:r.direction,unit:r.unit_id,unitName:r.unit_name,gateId:r.gate_id,gate:r.gate_name,parkingId:r.parking_id,parking:r.parking_name,
+  items:pr.map(p=>p.product_name),itemIds:pr.map(p=>p.product_id),driver:r.driver_name,phone:m.slice(0,5)+' '+m.slice(5),t:ms(r.entered_at),
+  gps:r.gps,safety:r.safety,sales:r.sales,qad:r.qad,prio:r.priority,prioBy:r.priority_by||'',called:ms(r.called_at),closed:ms(r.closed_at)}};
+const mergeTrucks=fresh=>{const ids=new Set(fresh.map(t=>t.id));S.trucks=fresh.concat([...S.old.values()].filter(t=>!ids.has(t.id)))};
+async function loadTrucks(){
+ const day=dayStart(),gate=ME?.role=='gate',who=ME,st=S;
+ const [r,s]=await Promise.all([sb.from('trucks').select(TRUCK_COLS).or(`closed_at.is.null,closed_at.gte."${day}"`).order('entered_at').limit(1000),
+  gate?sb.from('popup_seen').select('truck_id,priority'):Promise.resolve({data:[]})]);
+ if(ME!==who||S!==st)return;
+ const rows=must(r).map(toTruck),seen={};must(s).forEach(x=>seen[x.truck_id]=x.priority);
+ /* a truck closed before today that was loaded today stays in the "old" list */
+ rows.filter(t=>t.closed&&t.closed<Date.parse(day)).forEach(t=>S.old.set(t.id,t));
+ S.seen=seen;S.ready=true;S.failed=false;S.at=Date.now();mergeTrucks(rows.filter(t=>!t.closed||t.closed>=Date.parse(day)))}
+/* Next 50 trucks closed before today, newest first. */
+async function loadMore(){
+ const st=S,r=must(await sb.from('trucks').select(TRUCK_COLS).not('closed_at','is',null).lt('closed_at',dayStart()).order('closed_at',{ascending:false}).range(S.moreN,S.moreN+49));
+ if(S!==st)return 0;
+ r.map(toTruck).forEach(t=>S.old.set(t.id,t));S.moreN+=r.length;if(r.length<50)S.more=false;mergeTrucks(S.trucks.filter(t=>!S.old.has(t.id)));return r.length}
+/* Search older closed trucks by truck number, driver, gate or unit. */
+async function searchOld(q){
+ q=q.replace(/[^A-Za-z0-9 .-]/g,' ').replace(/\s+/g,' ').trim();const k=q.toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(q.length<3)return 0;
+ const f=[`driver_name.ilike."*${q}*"`,`gate_name.ilike."*${q}*"`,`unit_name.ilike."*${q}*"`];if(k.length>=3)f.unshift(`truck_key.ilike."*${k}*"`);
+ const st=S,r=must(await sb.from('trucks').select(TRUCK_COLS).not('closed_at','is',null).lt('closed_at',dayStart()).or(f.join(',')).order('closed_at',{ascending:false}).limit(50));
+ if(S!==st)return 0;
+ r.map(toTruck).forEach(t=>S.old.set(t.id,t));mergeTrucks(S.trucks.filter(t=>!S.old.has(t.id)));return r.length}
+/* Log and photos of one truck, with short-lived links to the photos (5 minutes). */
+async function truckDetails(id){
+ const [l,p]=await Promise.all([sb.from('truck_log').select('user_name,action,at').eq('truck_id',id).order('at'),sb.from('truck_photos').select('path,name,stage,added_by,added_at').eq('truck_id',id).order('added_at')]);
+ const log=must(l),photos=must(p);
+ if(photos.length){const {data,error}=await sb.storage.from('truck-photos').createSignedUrls(photos.map(x=>x.path),300);
+  if(error)throw Error(offline(error)?OFFLINE:'Cannot open the photos. Try again.');
+  photos.forEach(x=>x.url=data.find(d=>d.path==x.path&&!d.error)?.signedUrl||'')}
+ return{log,photos}}
+
+/* ---------- Photos ----------
+   A photo is made smaller first, then uploaded to the private bucket at <user id>/<random>.jpg.
+   After the upload the path is kept on the photo, so a second Save does not upload it again. */
+const MAX_PDF=5*1024*1024;
+async function uploadPic(p){
+ if(p.path)return;
+ const path=`${ME.id}/${crypto.randomUUID()}.${p.type=='application/pdf'?'pdf':'jpg'}`;
+ const {error}=await sb.storage.from('truck-photos').upload(path,p.blob,{contentType:p.type,upsert:false,cacheControl:'3600'});
+ if(error)throw Error(/too large|exceed|413/i.test(error.message+(error.statusCode||''))?'The file is too large. The maximum is 5 MB.':offline(error)?OFFLINE:'Photo upload failed. Try again.');
+ p.path=path}
+async function uploadAll(list){for(const p of list)await uploadPic(p);return list.map(p=>({path:p.path,name:p.name}))}
+
+/* ---------- Live updates ---------- */
+let LIVE=null;
+async function startLive(onChange,onStatus){
+ stopLive();
+ const {data:{session}}=await sb.auth.getSession();if(!session)return;
+ try{await sb.realtime.setAuth(session.access_token)}catch(e){}
+ if(LIVE||!ME)return;   /* started twice, or signed out meanwhile */
+ const ch=LIVE=sb.channel('vms-live');
+ for(const table of ['trucks','popup_seen','settings','parkings','units','gates','products'])ch.on('postgres_changes',{event:'*',schema:'public',table},()=>{if(ch===LIVE)onChange(table)});
+ ch.subscribe(s=>onStatus(s,ch))}
+function stopLive(){if(LIVE){sb.removeChannel(LIVE).catch(()=>{});LIVE=null}}

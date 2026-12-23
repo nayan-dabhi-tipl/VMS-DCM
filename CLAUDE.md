@@ -7,8 +7,9 @@ Talk to the user in Hinglish, short and simple. The UI text of the app stays in 
 Static app, plain HTML, CSS and JavaScript, no build step. Hosted on GitHub Pages.
 
 - `index.html`, `css/style.css`: page and design. Keep this look (white, grey, navy). Do not redesign.
-- `js/config.js`: roles, priority names, client product list (loaded only when the admin presses "Load client list").
-- `js/store.js`: all reading and writing of data. Today it uses localStorage.
+- `js/config.js`: roles, priority names, `ID_DOMAIN`, User ID rule. No sample data and no client list: the admin adds parking, units, gates, products and users by hand in the portal.
+- `js/store.js`: all reading and writing of data, only from Supabase (database functions, Storage, Realtime). Nothing about trucks is kept in the browser; only the screen state of the tab (open tab, search, half-filled entry form) stays in sessionStorage.
+- `tests/`: local test with a fake Supabase in headless Chrome (`node tests/run.mjs`). It never touches the real project. `tests/fake-supabase.js` copies the rules of the SQL functions; keep it in step when the SQL changes.
 - `js/app.js`: all screens and actions.
 
 ## Goal now
@@ -75,8 +76,8 @@ Use Supabase Realtime so another user's change appears without a refresh. After 
 
 Steps:
 1. DONE on 23 Dec 2026: Supabase project `vms-app` (Mumbai, free plan), public sign-up off, `supabase/migrations/20261223100000_vms_start.sql` already run in the SQL Editor, URL and publishable key in `js/supabase-config.js`. Do not run this file again. It was run by hand, so before the first `supabase db push` mark it as applied with `supabase migration repair --status applied 20261223100000`. Read the file first: the app must call its functions (`create_entry`, `set_gps`, `set_safety`, `send_to_qad`, `qad_done`, `set_sales`, `set_priority`, `call_to_gate`, `gate_entry`, `popup_later`). New database changes go in a new migration file. The first admin exists too: email vmsadmin@gmail.com, User ID `admin`, `must_change_password` true. A User ID login must also work for this user, although the email is a real one.
-2. Login, first password change, sign out, change password.
-3. Admin portal: parking, units, gates, products, rules, users.
-4. Truck flow for all roles on live data, with Realtime, popup and tone.
-5. Photos in Supabase Storage.
+2. DONE: Login, first password change, sign out, change password.
+3. Admin portal: parking, units, gates, products, rules, users. (Branch `step-3`.)
+4. Truck flow for all roles on live data, with Realtime, popup and tone. (Built together with step 5 on branch `final`, waiting for the user's test on the real project.)
+5. Photos in Supabase Storage. (Branch `final`.)
 6. Full test with one user per role, outward and inward, on phone and desktop. Also test that a role cannot do another role's work. Then update `README.md`.

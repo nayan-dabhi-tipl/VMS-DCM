@@ -1,17 +1,27 @@
-# Vehicle Management System (test version)
+# Vehicle Management System
 
-Truck entry se gate entry tak ka process. Data bilkul blank shuru hota hai, sab kuch Admin add karta hai.
+DCM Shree Ram ke liye truck entry se gate entry tak ka process. Data Supabase me hai, sab users alag phone ya computer se same live data par kaam karte hain.
 
 ## Chalana
 
-VS Code me folder kholo, **Live Server** extension install karo, `index.html` pe right click karke **Open with Live Server**.
+GitHub Pages par chalta hai. Local me: VS Code me folder kholo, **Live Server** extension se `index.html` kholo.
 
 ## Pehli baar setup (Admin login se)
 
-1. **Setup:** Parking, Units, Gates add karo.
-2. **Products:** ek ek karke add karo, ya **Load client list** dabao (56 products, unit aur gate ke saath).
-3. **Users:** Guard, GPS, Safety ko parking do. Call to Gate ko gate do.
-4. Naye tab me doosre user se login karke test karo.
+Database bilkul khali shuru hota hai. Koi sample data nahi, koi "load list" button nahi. Sab Admin haath se dalta hai:
+
+1. **Setup:** Parking, Units, Gates add karo. Rules me batao ki Guard, GPS aur Safety ke liye photo zaroori hai ya nahi.
+2. **Products:** ek ek karke add karo, har product ke saath gate aur type (Outward / Inward).
+3. **Users:** naam, User ID, role, temporary password. Guard, GPS, Safety ko parking do. Call to Gate ko gate do. Har naya user pehli baar me apna password badlega.
+
+## Truck ka flow
+
+Guard entry karta hai (Type, Unit, Product, Truck, Photo, Review). Fir GPS (sirf Outward), Safety (zaroorat ho to QAD), Sales (sirf Outward) kisi bhi order me kaam karte hain. Sab OK hone par truck gate ko dikhta hai. High / Urgent truck par gate me popup aur tone. Gate "Call to gate" karta hai, guard ko dikhta hai, fir gate entry se record band.
+
+- Har badlav database function se hota hai. Browser truck table seedha nahi badal sakta.
+- Dusre user ka badlav bina refresh dikhta hai (Supabase Realtime). Internet wapas aane par aur app dobara kholne par data dobara load hota hai.
+- Khule trucks aur aaj ke completed trucks load hote hain. Purane completed trucks "Load older completed trucks" ya search se.
+- Photo pehle chhoti hoti hai, fir private bucket `truck-photos` me jaati hai. Truck details me 5 minute wale link se khulti hai. PDF maximum 5 MB.
 
 ## Files
 
@@ -19,12 +29,10 @@ VS Code me folder kholo, **Live Server** extension install karo, `index.html` pe
 |---|---|
 | `index.html` | Page |
 | `css/style.css` | Design aur mobile layout |
-| `js/config.js` | Roles, priority, client ki product list |
-| `js/store.js` | Data save aur load. Database jodna ho to sirf ye file badlegi |
+| `js/supabase-config.js` | Project URL aur publishable key (secret key kabhi nahi) |
+| `js/config.js` | Roles, priority, User ID ka rule |
+| `js/store.js` | Supabase se data, photo upload, live update |
 | `js/app.js` | Saari screens aur kaam |
-
-## Abhi ki limit
-
-- Data sirf usi browser me save hota hai. Ek browser ke alag tab aapas me live chalte hain, alag phone ya computer nahi.
-- Login me password nahi hai. Asli data mat dalna. Supabase jodne ka plan `CLAUDE.md` me hai.
-- Photo chhoti karke browser me save hoti hai, jagah kam hai. Bhar jaye to Setup me **Clear trucks only**.
+| `supabase/migrations/` | Database (tables, security rules, truck functions) |
+| `supabase/functions/` | User banana / reset aur password change (server par) |
+| `tests/` | Nakli Supabase ke saath local test: `node tests/run.mjs` (Node 22 aur Google Chrome chahiye) |
