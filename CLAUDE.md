@@ -1,0 +1,79 @@
+# Vehicle Management System (VMS), client DCM Shree Ram
+
+Talk to the user in Hinglish, short and simple. The UI text of the app stays in English.
+
+## What exists
+
+Static app, plain HTML, CSS and JavaScript, no build step. Hosted on GitHub Pages.
+
+- `index.html`, `css/style.css`: page and design. Keep this look (white, grey, navy). Do not redesign.
+- `js/config.js`: roles, priority names, client product list (loaded only when the admin presses "Load client list").
+- `js/store.js`: all reading and writing of data. Today it uses localStorage.
+- `js/app.js`: all screens and actions.
+
+## Goal now
+
+Replace localStorage with Supabase, so users on different phones work on the same live data. The database starts completely blank. Only one login exists at first: the admin. No sample data and no seed data.
+
+## Business rules (do not change without asking)
+
+1. The guard makes the truck entry step by step: Type (outward or inward), Unit, Product, Truck and driver, Photo, Review. The next step stays closed until the current one is complete.
+2. Products are filtered by unit and type. The gate comes from the product; the guard never selects it. A truck can have more than one product, for now only of the same gate.
+3. Guard, GPS and Safety users belong to one parking and see only its trucks. A Call to Gate user belongs to one gate. Both are fixed when the admin creates the user.
+4. After the entry, teams work in any order, none waits for another:
+   - GPS (outward only): Yes or No.
+   - Safety: OK or Reject. Safety can send the truck to QAD first, and cannot mark OK until QAD is done.
+   - QAD: sees only trucks sent by Safety, marks them done.
+   - Sales (outward only): OK or Reject. Sales can also set priority.
+   - Marketing: sets priority only.
+5. A truck is ready for its gate when: outward = GPS Yes + Safety OK + Sales OK; inward = Safety OK. Otherwise the gate must not see it.
+6. Priority is Normal, High or Urgent. Sales and Marketing can change each other's priority, until the truck is called. Priority never calls a truck by itself.
+7. A ready High or Urgent truck opens a popup at its gate, with "Call to gate" and "Later". If High becomes Urgent, the popup opens again.
+8. Call to Gate calls the truck. The guard of that truck's parking sees which unit and gate called it. The gate then saves the gate entry and the record is closed.
+9. A team can change its answer until the truck is called.
+10. Sales and Marketing see the status of all trucks. Every other role sees only what its own work needs.
+11. One truck number can have only one open record at a time.
+12. Photos: Guard, GPS and Safety can add photos by camera or file. The admin decides in Setup for which of them it is mandatory.
+
+Not decided yet by the client, so keep today's behaviour and do not invent rules: what happens after a reject (today: on hold), products of two gates in one truck, QAD for inward trucks, gates and products of Unit-03 and Unit-05.
+
+## Login
+
+- Supabase Auth with password. Public sign-up is switched off.
+- The first admin is created by hand in the Supabase dashboard. Its row in `profiles` has role `admin` and `must_change_password = true`.
+- Login screen: User ID or email, password, a show-password button. Remove the "choose a user" list completely. Show one general message for a wrong login.
+- If `must_change_password` is true, show only the "Set a new password" screen: new password twice, minimum 8 characters, different from the old one. No other screen or data opens before that. Enforce this in the database too, not only on the screen.
+- Password change goes through a server function (Edge Function) that sets the password and clears the flag together. Until the flag is cleared the database shows a user only the own profile row.
+- A "Change password" option is always available to the signed-in user.
+- The admin adds users in the portal: name, User ID, role, parking or gate, temporary password. Every new user must change the password at first login. The admin can reset a password and disable a user. Nobody can remove or disable the last admin.
+- Guards may have no email, so a User ID must be enough. Map it to an internal email address inside the app and the server function.
+
+## Security
+
+- The browser gets only the project URL and the publishable key (`sb_publishable_...`), in `js/supabase-config.js`.
+- The secret key (`sb_secret_...`) and the database password never go in this folder, in Git, or in chat. Creating users and resetting passwords needs the secret key, so do it in Supabase Edge Functions that first check that the caller is an active admin.
+- Row Level Security on every table. No access without login.
+- Truck changes go through database functions, one per action (create entry, set GPS, set safety, send to QAD, QAD done, set sales, set priority, call to gate, gate entry). Each function checks the role, the parking or gate, and the current state of the truck. The browser cannot update the trucks table directly.
+- Photos go in a private storage bucket and open with short-lived signed links.
+
+## Database
+
+Tables: `profiles`, `parkings`, `units`, `gates`, `products`, `trucks`, `truck_products`, `truck_photos`, `truck_log`, `settings`, `popup_seen`. Use ids for links between tables, not names. Save product and gate names on the truck as well, so old records stay correct after a rename. Write every action to `truck_log` with user and time. Keep all SQL in `supabase/migrations/`.
+
+Use Supabase Realtime so another user's change appears without a refresh. After a lost connection, load again. Keep the tone and the "new truck" message working.
+
+## How to work
+
+- One step at a time, in the order below. After each step say what to test, then wait for the user's OK.
+- Check the current Supabase docs before writing Auth, key, Storage, Realtime or Edge Function code.
+- The user is a UI developer, not a database person. For anything done in the Supabase dashboard, give exact clicks.
+- Ask before running anything that deletes data or changes the live project.
+- Commit after each working step. Check that no secret is in the commit.
+
+Steps:
+1. DONE on 23 Dec 2026: Supabase project `vms-app` (Mumbai, free plan), public sign-up off, `supabase/migrations/20261223100000_vms_start.sql` already run in the SQL Editor, URL and publishable key in `js/supabase-config.js`. Do not run this file again. It was run by hand, so before the first `supabase db push` mark it as applied with `supabase migration repair --status applied 20261223100000`. Read the file first: the app must call its functions (`create_entry`, `set_gps`, `set_safety`, `send_to_qad`, `qad_done`, `set_sales`, `set_priority`, `call_to_gate`, `gate_entry`, `popup_later`). New database changes go in a new migration file. The first admin exists too: email vmsadmin@gmail.com, User ID `admin`, `must_change_password` true. A User ID login must also work for this user, although the email is a real one.
+2. Login, first password change, sign out, change password.
+3. Admin portal: parking, units, gates, products, rules, users.
+4. Truck flow for all roles on live data, with Realtime, popup and tone.
+5. Photos in Supabase Storage.
+6. Full test with one user per role, outward and inward, on phone and desktop. Also test that a role cannot do another role's work. Then update `README.md`.
