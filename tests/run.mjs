@@ -14,7 +14,7 @@ const server=http.createServer((q,r)=>{const u=q.url.split('?')[0];
  if(u=='/__blank'){r.writeHead(200,{'content-type':'text/html'});return r.end('<!doctype html><title>blank</title>')}
  const f=path.join(ROOT,path.normalize(u).replace(/^(\.\.[/\\])+/,''));
  if(!f.startsWith(ROOT)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end()}
- r.writeHead(200,{'content-type':type[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(PORT,'127.0.0.1');
+ r.writeHead(200,{'content-type':type[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(PORT,'0.0.0.0');
 const BASE=`http://localhost:${PORT}`;
 
 /* ---------- seed data ---------- */
@@ -248,6 +248,20 @@ try{
  await ev(qad,`T.click('[data-a=logout]')`);
  ok('sign out shows the login and clears trucks',await until(qad,`!!document.getElementById('loginForm')&&S.trucks.length==0`));
 
+ /* ---------- http on a phone (192.168.x.x): no crypto.randomUUID ---------- */
+ /* the page is opened over plain http on this computer's network address, like a phone on Wi-Fi */
+ const LAN=Object.values(os.networkInterfaces()).flat().find(a=>a&&a.family=='IPv4'&&!a.internal)?.address;
+ if(!LAN)ok('http on a LAN address: no network address on this computer, check skipped',true);
+ else{const lan=await page('lan',360,740),LB=`http://${LAN}:${PORT}`;
+  await send('Page.navigate',{url:LB+'/__blank'},lan.s);await until(lan,`location.pathname=='/__blank'&&document.readyState=='complete'`);
+  await ev(lan,`localStorage.setItem('fakedb',${JSON.stringify(JSON.stringify(seed()))});sessionStorage.setItem('fakesession',JSON.parse(localStorage.getItem('fakedb')).users.find(u=>u.email.startsWith('guard1')).id)`);
+  await send('Page.navigate',{url:LB+'/__test.html'},lan.s);await until(lan,`document.readyState=='complete'&&typeof sb!='undefined'`);await ev(lan,HELP);
+  ok('http LAN page: not a secure context, crypto.randomUUID missing',await ev(lan,`!isSecureContext&&typeof crypto.randomUUID!='function'`));
+  ok('http LAN page: guard is signed in and the app loads',await until(lan,`!!document.querySelector('nav')&&S.ready&&D.ready`));
+  await ev(lan,`T.nav('entry')`);await ev(lan,`T.click('[data-a=dir][data-id=out]')`);await ev(lan,`T.qa('.opt[data-a=unit]')[0].click()`);await ev(lan,`T.qa('#plist input')[0].click()`);await ev(lan,`T.click('#next')`);
+  await ev(lan,`T.type('no','KA01 HT 4321');T.type('driver','Lan');T.type('phone','9988776655');T.click('#next')`);
+  await upload(lan,'#cam-draft',PNG);await until(lan,`(PICS.draft||[]).length==1`);await ev(lan,`T.click('#next')`);await ev(lan,`T.click('[data-a=saveEntry]')`);
+  ok('http LAN page: photo uploads with a random name and the entry is saved',await until(lan,`T.toast().includes('KA01 HT 4321 saved')&&T.db().truck_photos.some(p=>new RegExp('^'+ME.id+'/[0-9a-f]{32}\\.jpg$').test(p.path))`),await ev(lan,`T.toast()+' | '+(T.q('.stepb .err')?.textContent||'')+' | '+JSON.stringify(T.db().objects)`));}
  /* ---------- 360 px: no sideways scroll ---------- */
  const tabs={guard:['home','entry','calls','mine'],gps:['home','todo','done'],safety:['home','todo','done'],sales:['home','todo','done','all'],mkt:['home','prio','all'],gate:['home','ready','called','closed'],admin:['home','setup','products','users']};
  for(const [name,list] of Object.entries(tabs)){const p=pages[name];

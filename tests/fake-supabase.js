@@ -9,7 +9,7 @@ const save=(db,tables)=>{db.rev=(db.rev||0)+1;db.changed=tables;localStorage.set
 const stats=window.__fake={rpc:[],uploads:0,fail:null,failCode:'P0001'};
 const err=(message,code='P0001')=>({message,code,details:null,hint:null});
 const now=()=>new Date().toISOString();
-const uid=()=>crypto.randomUUID();
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 
 /* ---------- auth ---------- */
 const sessionUser=()=>sessionStorage.getItem('fakesession');

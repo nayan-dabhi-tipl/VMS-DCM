@@ -134,9 +134,11 @@ async function truckDetails(id){
    A photo is made smaller first, then uploaded to the private bucket at <user id>/<random>.jpg.
    After the upload the path is kept on the photo, so a second Save does not upload it again. */
 const MAX_PDF=5*1024*1024;
+/* crypto.randomUUID works only on https or localhost; on http://192.168.x.x use getRandomValues (works everywhere) */
+const randomName=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 async function uploadPic(p){
  if(p.path)return;
- const path=`${ME.id}/${crypto.randomUUID()}.${p.type=='application/pdf'?'pdf':'jpg'}`;
+ const path=`${ME.id}/${randomName()}.${p.type=='application/pdf'?'pdf':'jpg'}`;
  const {error}=await sb.storage.from('truck-photos').upload(path,p.blob,{contentType:p.type,upsert:false,cacheControl:'3600'});
  if(error)throw Error(/too large|exceed|413/i.test(error.message+(error.statusCode||''))?'The file is too large. The maximum is 5 MB.':offline(error)?OFFLINE:'Photo upload failed. Try again.');
  p.path=path}
