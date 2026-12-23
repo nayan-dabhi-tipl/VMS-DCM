@@ -14,7 +14,7 @@ const ICON={home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',plus:'M12 5v14M5 12h14',phone:'M
 const blank=()=>({dir:'',unit:'',items:[],no:'',driver:'',phone:'',docs:[],err:''});
 
 const unitName=id=>S.units.find(u=>u.id==id)?.name||'';
-const me=()=>S.users.find(u=>u.id==U.uid),truck=id=>S.trucks.find(t=>t.id==id);
+const me=()=>ME&&!ME.must_change_password?{id:ME.id,name:ME.name,role:ME.role,parking:'',gate:''}:null,truck=id=>S.trucks.find(t=>t.id==id);
 const isReady=t=>t.safety=='ok'&&(t.dir=='in'||(t.gps=='yes'&&t.sales=='ok'));
 const isHeld=t=>[t.gps,t.safety,t.sales].includes('no');
 const stat=t=>t.closed?['Completed','ok']:t.called?['Called to '+t.gate,'info']:isHeld(t)?['On hold','no']:isReady(t)?['Ready','ok']:['In progress','wait'];
@@ -124,7 +124,7 @@ function body(role,tab){
  <section class="card"><h2 class="sec" style="margin:0">Gates</h2><div class="add"><select id="gunit" aria-label="Unit of the gate">${opt(S.units.map(u=>[u.id,u.name]))}</select><input id="gname" aria-label="Gate name" placeholder="Gate name"><button class="btn pri" data-a="addGate" ${S.units.length?'':'disabled'}>Add</button></div>${err('g')}<div>${S.gates.map(g=>`<div class="li"><span><strong>${E(g.name)}</strong>, ${E(unitName(g.unit))}</span>${del('gate',g.name)}</div>`).join('')||'No gate added yet.'}</div></section>
  <section class="card"><h2 class="sec" style="margin:0">Rules</h2>${[['guard','Guard must add a photo or file'],['gps','GPS team must add a photo or file'],['safety','Safety team must add a photo or file'],['tone','Play a tone for new work and priority trucks']].map(([k,l])=>`<label class="sw"><input type="checkbox" id="need-${k}" data-need="${k}" ${S.need[k]?'checked':''}>${l}</label>`).join('')}</section>
  <section class="card"><h2 class="sec" style="margin:0">Clear data</h2><p>Use this to start a test again.</p><div class="acts">${btn('clear','trucks',U.sure=='trucks'?'Tap again to clear trucks':'Clear trucks only','rej')}${btn('clear','all',U.sure=='all'?'Tap again to clear all':'Clear everything','rej')}</div></section></div>`;
- if(tab=='users'){const ro=U.urole||'guard';return`<div class="panel"><div class="fields"><label><span class="lab">User name</span><input id="uname" autocomplete="off"></label><label><span class="lab">Role</span><select id="urole" data-s="urole">${opt(Object.entries(ROLES),ro)}</select></label>${ATPARK.includes(ro)?`<label><span class="lab">Parking</span><select id="upark">${opt(S.parkings.map(p=>[p,p]))}</select></label>`:ro=='gate'?`<label><span class="lab">Gate</span><select id="ugate">${opt(S.gates.map(g=>[g.name,g.name]))}</select></label>`:''}<button class="btn pri" data-a="addUser">Add user</button></div>${err('n')}</div><table class="stack"><thead><tr><th>User</th><th>Role</th><th>Works at</th><th></th></tr></thead><tbody>${S.users.map(u=>`<tr><td data-l="User"><strong>${E(u.name)}</strong></td><td data-l="Role">${ROLES[u.role]}</td><td data-l="Works at">${E(u.gate||(u.parking?u.parking+' parking':'All'))}</td><td>${u.id==U.uid?'':del('user',u.id)}</td></tr>`).join('')}</tbody></table>`}
+ if(tab=='users'){const ro=U.urole||'guard';return`<div class="panel"><div class="fields"><label><span class="lab">User name</span><input id="uname" autocomplete="off"></label><label><span class="lab">Role</span><select id="urole" data-s="urole">${opt(Object.entries(ROLES),ro)}</select></label>${ATPARK.includes(ro)?`<label><span class="lab">Parking</span><select id="upark">${opt(S.parkings.map(p=>[p,p]))}</select></label>`:ro=='gate'?`<label><span class="lab">Gate</span><select id="ugate">${opt(S.gates.map(g=>[g.name,g.name]))}</select></label>`:''}<button class="btn pri" data-a="addUser">Add user</button></div>${err('n')}</div><table class="stack"><thead><tr><th>User</th><th>Role</th><th>Works at</th><th></th></tr></thead><tbody>${S.users.map(u=>`<tr><td data-l="User"><strong>${E(u.name)}</strong></td><td data-l="Role">${ROLES[u.role]}</td><td data-l="Works at">${E(u.gate||(u.parking?u.parking+' parking':'All'))}</td><td>${u.role=='admin'?'':del('user',u.id)}</td></tr>`).join('')}</tbody></table>`}
  return`<div class="panel"><div class="fields"><label><span class="lab">Product name</span><input id="pname" autocomplete="off"></label><label><span class="lab">Gate</span><select id="pgate">${opt(S.gates.map(g=>[g.name,unitName(g.unit)+', '+g.name]),U.pgate)}</select></label><label><span class="lab">Type</span><select id="pdir">${opt([['out','Outward'],['in','Inward']],U.pdir)}</select></label><button class="btn pri" data-a="addProduct" ${S.gates.length?'':'disabled'}>Add product</button></div>${err('d')}${S.gates.length?'':'<p style="margin-top:10px">Add a unit and a gate in Setup first.</p>'}</div>${S.products.length?`<div class="filters"><input id="q" type="search" placeholder="Search product or gate" aria-label="Search products" value="${E(U.q)}"></div><table class="stack"><thead><tr><th>Product</th><th>Unit</th><th>Gate</th><th>Type</th><th></th></tr></thead><tbody id="list">${prodRows()}</tbody></table>`:`<div class="empty"><b>No products yet</b>Add them one by one, or load the client list with its units and gates.<div class="acts" style="justify-content:center;margin-top:16px"><button class="btn" style="flex:0 1 240px" data-a="load">Load client list</button></div></div>`}`}
 const prodRows=()=>{const q=U.q.toLowerCase();return S.products.filter(p=>(p.name+p.gate+unitName(p.unit)).toLowerCase().includes(q)).map(p=>`<tr><td data-l="Product"><strong>${pn(p.name)}</strong></td><td data-l="Unit">${E(unitName(p.unit))}</td><td data-l="Gate">${E(p.gate)}</td><td data-l="Type">${p.dir=='out'?'Outward':'Inward'}</td><td><button class="del" data-a="del" data-v="product" data-id="${E(p.id)}" aria-label="Delete ${E(p.name)}">${U.sure=='product'+p.id?'Tap again to delete':'Delete'}</button></td></tr>`).join('')};
 
@@ -149,12 +149,25 @@ function home(){
  if(['sales','marketing','admin'].includes(r))h+=`<div class="duo">${bars('Trucks by status',[['In progress',n(wait,t=>!isReady(t)&&!isHeld(t))],['On hold',hold],['Ready',ready],['Called',called],['Completed today',doneToday]])}${bars('Open trucks by unit',S.units.map(x=>[x.name,n(open,t=>t.unit==x.id)]))}</div>`;
  return h}
 
+/* sign in, first password change, change password */
+let AUTH={ready:false,down:false};
+const pwField=(id,l,ac)=>`<label><span class="lab">${l}</span><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false" required></label>`;
+const showBtn='<button type="button" class="plain" data-a="showpw" aria-pressed="false">Show password</button>';
+const loginView=()=>`<div class="login"><div><h1>Vehicle Management System</h1><p>DCM Shree Ram. Sign in with your User ID or email.</p><form id="loginForm" class="pwform" novalidate><label><span class="lab">User ID or email</span><input id="lid" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>${pwField('lpw','Password','current-password')}${showBtn}<p class="err" role="alert"></p><button class="btn pri" type="submit">Sign in</button></form></div></div>`;
+function pwView(first){
+ const f=`<form id="pwForm" class="pwform" novalidate>${first?'':pwField('pcur','Current password','current-password')}${pwField('pnew','New password','new-password')}${pwField('pnew2','New password again','new-password')}${showBtn}<p class="err" role="alert"></p><div class="acts">${first?'<button class="btn" type="button" data-a="logout">Sign out</button>':'<button class="btn" type="button" data-a="tab" data-id="home">Cancel</button>'}<button class="btn pri" type="submit">Save new password</button></div></form>`;
+ return first?`<div class="login"><div><h1>Set a new password</h1><p>Hi ${E(ME.name)}. Choose your own password before you start. Use at least 8 characters, different from the password you were given.</p>${f}</div></div>`
+ :`<header><h1>Change password</h1><p>Use at least 8 characters. After the change, your other devices are signed out.</p></header><section class="card" style="max-width:460px">${f}</section>`}
+const shut=()=>{if($('dlg').open)$('dlg').close()};
+
 function draw(keep){
- saveSession();const u=me();
- if(!u){U.uid='';if($('dlg').open)$('dlg').close();$('view').innerHTML=`<div class="login"><div><h1>Vehicle Management System</h1><p>DCM Shree Ram. Choose a user to sign in.</p><div class="pick">${S.users.map(u=>`<button class="opt" data-a="login" data-id="${E(u.id)}">${E(u.name)}<small>${ROLES[u.role]}</small></button>`).join('')}</div></div></div>`;return}
- const N=NAV[u.role];if(!N.some(n=>n[0]==U.tab))U.tab=N[0][0];
+ saveSession();
+ if(!AUTH.ready){$('view').innerHTML=`<div class="login"><div><h1>Vehicle Management System</h1><p>${AUTH.down?'Cannot connect. Check the internet and try again.':'Loading...'}</p>${AUTH.down?'<button class="btn pri" data-a="retry">Try again</button>':''}</div></div>`;return}
+ if(!ME){shut();$('view').innerHTML=loginView();return}
+ if(ME.must_change_password){shut();$('view').innerHTML=pwView(true);return}
+ const u=me(),N=NAV[u.role];if(U.tab!='password'&&!N.some(n=>n[0]==U.tab))U.tab=N[0][0];
  const y=keep?document.querySelector('main')?.scrollTop:0,h=HEAD[u.role+'/'+U.tab];
- $('view').innerHTML=`<div class="shell"><div class="side"><div class="brand">VMS<small>DCM Shree Ram</small></div><div class="me">${E(u.name)}<small>${E(u.gate||(u.parking?u.parking+' parking':'All units'))}</small><button data-a="logout">Sign out</button></div></div><nav aria-label="Menu">${N.map(([k,l,i])=>{const c=BADGE.includes(k)?queue(u.role,k).length:0;return`<button data-a="tab" data-id="${k}" ${U.tab==k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[i]}"/></svg>${l}${c?`<b>${c}</b>`:''}</button>`}).join('')}</nav><main>${U.tab=='home'?home():''}${h?`<header><h1>${h[0]}</h1><p>${h[1]}</p></header>`:''}${U.tab=='entry'?entry():U.tab=='home'?'':body(u.role,U.tab)}</main></div>`;
+ $('view').innerHTML=`<div class="shell"><div class="side"><div class="brand">VMS<small>DCM Shree Ram</small></div><div class="me">${E(u.name)}<small>${E(u.gate||(u.parking?u.parking+' parking':'All units'))}</small><button data-a="tab" data-id="password">Change password</button><button data-a="logout">Sign out</button></div></div><nav aria-label="Menu">${N.map(([k,l,i])=>{const c=BADGE.includes(k)?queue(u.role,k).length:0;return`<button data-a="tab" data-id="${k}" ${U.tab==k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[i]}"/></svg>${l}${c?`<b>${c}</b>`:''}</button>`}).join('')}</nav><main>${U.tab=='home'?home():''}${h?`<header><h1>${h[0]}</h1><p>${h[1]}</p></header>`:''}${U.tab=='password'?pwView(false):U.tab=='entry'?entry():U.tab=='home'?'':body(u.role,U.tab)}</main></div>`;
  if(y)document.querySelector('main').scrollTop=y;pop()}
 
 /* popup for High and Urgent trucks that are ready at this gate */
@@ -175,7 +188,8 @@ const same=(a,b)=>a.trim().toLowerCase()==b.trim().toLowerCase(),newId=()=>Date.
 /* put() returns true when the name already exists */
 function add(k,v,put,field){const n=v.trim();U.err='';if(!n){U.err=k;U.msg='Enter a name.'}else if(put(n)){U.err=k;U.msg='This name already exists.'}else toast(n+' added.');U.focus=field}
 const A={
- login:id=>{U.uid=id;U.tab='home';U.draft=blank();start();$('toast').hidden=true},logout:()=>{U.uid='';$('toast').hidden=true},
+ logout:async()=>{try{await signOut()}catch(x){return toast(x.message,false)}reset();draw()},
+ retry:async()=>{AUTH.down=false;draw();await boot()},
  tab:id=>start(id),filter:id=>{U.f=id},gf:id=>{U.gf=U.gf==id?'':id},
  undo:()=>{if(!undoLast())toast('Someone else has changed the data, so this cannot be undone.',false);else $('toast').hidden=true},
  dir:id=>{const d=U.draft;if(d.dir!=id){Object.assign(d,{dir:id,unit:'',items:[]});U.pq=''}d.err='';d.step=2},
@@ -207,11 +221,13 @@ const A={
   const used={parking:()=>S.users.some(u=>u.parking==id)&&'users',unit:()=>S.gates.some(g=>g.unit==id)&&'gates',gate:()=>(S.products.some(p=>p.gate==id)&&'products')||(S.users.some(u=>u.gate==id)&&'users')}[k]?.();
   if(used)return toast('Cannot delete. Remove its '+used+' first.',false);
   if(k=='parking')S.parkings=S.parkings.filter(p=>p!=id);else{const l={unit:'units',gate:'gates',product:'products',user:'users'}[k];S[l]=S[l].filter(x=>(k=='gate'?x.name:x.id)!=id)}toast('Deleted.')},
- clear:id=>{if(U.sure!=id){U.sure=id;return}U.sure='';if(id=='all'){const a=S.users.filter(u=>u.id==U.uid);S=Object.assign(blankData(),{users:a})}else{S.trucks=[];S.ack={}}U.pics={};toast(id=='all'?'Everything is cleared.':'All trucks are cleared.')},
+ clear:id=>{if(U.sure!=id){U.sure=id;return}U.sure='';if(id=='all'){const a=S.users.filter(u=>u.role=='admin');S=Object.assign(blankData(),{users:a})}else{S.trucks=[];S.ack={}}U.pics={};toast(id=='all'?'Everything is cleared.':'All trucks are cleared.')},
  load:()=>{for(const[u,g,dir,names]of CLIENT_LIST){let x=S.units.find(a=>same(a.name,u));if(!x)S.units.push(x={id:newId(),name:u});if(!S.gates.some(a=>same(a.name,g)))S.gates.push({name:g,unit:x.id});for(const name of names.split('|'))S.products.push({id:newId(),name,unit:x.id,gate:g,dir})}toast(S.products.length+' products loaded with their units and gates.')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled){if(e.target==$('dlg')&&$('dlg').dataset.k!='pop')$('dlg').close();return}
- const {a,id,v}=b.dataset;wake();if(!['del','clear'].includes(a))U.sure='';U.focus='';loadData();const was=JSON.stringify(S);A[a](id,v);if(a=='open'||a=='shut')return;
+ const {a,id,v}=b.dataset;
+ if(a=='showpw'){const on=b.getAttribute('aria-pressed')!='true';b.closest('form').querySelectorAll('input[autocomplete$="password"]').forEach(i=>i.type=on?'text':'password');b.setAttribute('aria-pressed',on);b.textContent=on?'Hide password':'Show password';return}
+ wake();if(!['del','clear'].includes(a))U.sure='';U.focus='';loadData();const was=JSON.stringify(S);A[a](id,v);if(a=='open'||a=='shut')return;
  if(a!='undo'&&JSON.stringify(S)!=was&&!saveData(was)){loadData();toast('Storage is full. Clear old trucks in Setup.',false)}
  draw(!['tab','login','logout','undo','dir','unit','step','next'].includes(a)&&!(a=='saveEntry'&&!U.draft.err));
  const f=[...document.querySelectorAll(`[data-a="${a}"]`)].find(x=>x.dataset.id==id&&x.dataset.v==v);if(['dir','unit','step','next'].includes(a)&&!U.draft.err)$('sh')?.focus({preventScroll:true});else(U.focus&&$(U.focus)||f)?.focus({preventScroll:true})});
@@ -233,7 +249,32 @@ function ring(){if(ringer)return;beep();ringer=setInterval(()=>{if($('dlg').open
 
 /* another user changed the data: redraw and tell this user about new work */
 const work=()=>{const u=me();return u?NAV[u.role].filter(n=>BADGE.includes(n[0])||n[0]=='prio').flatMap(n=>queue(u.role,n[0]).map(t=>n[0]+t.id)):[]};
-onDataChange(()=>{const old=work(),e=document.activeElement,id=e?.id,keep=/^(kname|nname|gname|pname|uname)$/.test(id||'')?e.value:null;loadData();draw(1);
+onDataChange(()=>{if(!me()||U.tab=='password')return;const old=work(),e=document.activeElement,id=e?.id,keep=/^(kname|nname|gname|pname|uname)$/.test(id||'')?e.value:null;loadData();draw(1);
  const n=$(id);if(id&&n){if(keep!==null)n.value=keep;n.focus({preventScroll:true})}
  const add=work().filter(x=>!old.includes(x));if(add.length){beep();const t=truck(add[0].replace(/\D/g,''));toast(add.length>1?add.length+' new trucks for you.':t.no+(t.called?' is called to '+t.gate+'.':' is waiting for you.'),false)}});
-draw();
+
+/* forms: sign in and password change. Errors show in the form, so typed values stay. */
+const reset=()=>{U.tab='home';U.draft=blank();U.pics={};start();$('toast').hidden=true};
+document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault();
+ const b=f.querySelector('[type=submit]'),err=f.querySelector('.err'),label=b.textContent;
+ const say=(m,focus)=>{err.textContent=m;b.disabled=false;b.textContent=label;focus?.focus()};
+ err.textContent='';
+ if(f.id=='loginForm'){
+  const id=$('lid'),pw=$('lpw');
+  if(!id.value.trim())return say('Enter your User ID or email.',id);
+  if(!pw.value)return say('Enter your password.',pw);
+  b.disabled=true;b.textContent='Signing in...';
+  try{await signIn(id.value,pw.value)}catch(x){pw.value='';return say(x.message,pw)}
+  reset();draw()}
+ if(f.id=='pwForm'){
+  const first=ME.must_change_password,cur=first?'':$('pcur').value,n1=$('pnew'),n2=$('pnew2');
+  const m=!first&&!cur?['Enter your current password.',$('pcur')]:n1.value.length<8?['The new password must have at least 8 characters.',n1]:n1.value!=n2.value?['The two new passwords do not match.',n2]:!first&&n1.value==cur?['The new password must be different from the old one.',n1]:null;
+  if(m)return say(...m);
+  b.disabled=true;b.textContent='Saving...';
+  try{await changePassword(cur,n1.value)}catch(x){return say(x.message)}
+  reset();draw();if(ME)toast('Password changed. Your other devices are signed out.',false)}});
+async function boot(){
+ try{await loadMe();AUTH.ready=true}catch(e){AUTH.down=true}
+ draw()}
+onSignedOut(()=>{reset();draw()});
+draw();boot();

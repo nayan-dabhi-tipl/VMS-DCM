@@ -1,6 +1,9 @@
 /* Roles of the system */
 const ROLES={guard:'Guard',gps:'GPS team',safety:'Safety team',qad:'QAD team',sales:'Sales team',marketing:'Marketing team',gate:'Call to Gate',admin:'Admin'};
 const PRIO=['Normal','High','Urgent'];
+/* A User ID signs in as <user id>@ID_DOMAIN (guards may have no email). Our own company domain.
+   The server functions of Step 3 must use the same value. */
+const ID_DOMAIN='vms.tavishinfotech.com';
 
 /* Product list from the client: unit, gate, type, products. Loaded only when the admin asks for it. */
 const CLIENT_LIST=[['Unit-01','MG-1','out','Hydrogen|HCL|CSL|Dilute Sulphuric acid|Sodium Hypochlorite|Fly Ash|Sodium Sulphate|SCRAP|Bottom Ash'],

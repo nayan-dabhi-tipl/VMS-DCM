@@ -121,3 +121,8 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;colo
 .add{display:flex;gap:10px;flex-wrap:wrap}.add input,.add select{flex:1 1 130px;width:auto}.add .btn{flex:0 0 auto}
 .sw{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:500}.sw input{width:22px;height:22px;accent-color:var(--blue);flex:none}
 .acts>div{flex:1 1 100%}
+/* sign in and password forms */
+.pwform{display:grid;gap:16px;max-width:400px}.pwform .err{margin:0}.pwform .err:empty{display:none}.pwform .acts{display:flex;gap:10px;flex-wrap:wrap}
+.plain{border:0;background:none;color:var(--link);font-weight:600;min-height:44px;padding:0;justify-self:start}
+.me button+button{margin-left:14px}
+@container app (min-width:800px){.me button+button{margin-left:0}}
