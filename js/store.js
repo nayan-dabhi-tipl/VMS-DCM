@@ -80,14 +80,13 @@ async function loadSetup(){
   users:us.sort(by),need:s?{guard:s.need_guard_photo,gps:s.need_gps_photo,safety:s.need_safety_photo,tone:s.tone}:D.need})}
 async function dbAdd(table,row){must(await sb.from(table).insert(row))}
 async function dbDelete(table,id,used){const r=await sb.from(table).delete().eq('id',id);if(r.error)throw dbError(r.error,used)}
-/* A new parking with its units. The parking is saved first, then its units. */
-async function dbAddParking(name,units){
- const p=must(await sb.from('parkings').insert({name}).select('id').single());
- if(units.length&&(await sb.from('parking_units').insert(units.map(unit_id=>({parking_id:p.id,unit_id})))).error)throw Error(name+' added, but its units were not saved. Tick them again.')}
-/* Tick adds the unit to the parking, untick removes it (rows are never updated). */
-async function dbParkingUnit(parking_id,unit_id,on){
- const r=on?await sb.from('parking_units').insert({parking_id,unit_id}):await sb.from('parking_units').delete().eq('parking_id',parking_id).eq('unit_id',unit_id);
- if(r.error&&!(on&&r.error.code=='23505'))throw dbError(r.error)}   /* already assigned on another screen: fine */
+/* The parking of a unit. One unit has one parking (unique unit_id), so this adds it or moves it. */
+async function dbUnitParking(unit_id,parking_id){must(await sb.from('parking_units').upsert({parking_id,unit_id},{onConflict:'unit_id'}))}
+/* A new unit with its parking. The unit is saved first, then its parking.
+   Error.saved is true when the unit is there but its parking is not. */
+async function dbAddUnit(name,parking_id){
+ const u=must(await sb.from('units').insert({name}).select('id').single());
+ try{await dbUnitParking(u.id,parking_id)}catch(e){throw Object.assign(Error(`${name} is added, but its parking was not saved (${e.message}) Select the parking in the table below.`),{saved:true})}}
 async function dbSetting(k,v){must(await sb.from('settings').update({[NEED_COL[k]]:v}).eq('id',1))}
 /* Server function for users: create, reset, set_active. The password goes only in this request. */
 async function adminUsers(action,body){

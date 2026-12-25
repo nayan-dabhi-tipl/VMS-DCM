@@ -1,12 +1,12 @@
 /* Fake Supabase for local tests only. Never loaded by the real app (index.html).
    The data lives in localStorage key "fakedb" so several tabs (one user each) share it,
    and a change in one tab reaches the others like Supabase Realtime.
-   The truck functions copy the rules of supabase/migrations/20261223100000_vms_start.sql. */
+   The truck functions copy the rules of supabase/migrations/. */
 (()=>{
 const KEY='fakedb';
 const load=()=>JSON.parse(localStorage.getItem(KEY));
 const save=(db,tables)=>{db.rev=(db.rev||0)+1;db.changed=tables;localStorage.setItem(KEY,JSON.stringify(db));emitLocal(tables)};
-const stats=window.__fake={rpc:[],uploads:0,fail:null,failCode:'P0001',failTable:sessionStorage.getItem('fakeFailTable')};
+const stats=window.__fake={rpc:[],uploads:0,fail:null,failCode:'P0001',failWrite:null,failTable:sessionStorage.getItem('fakeFailTable')};
 const err=(message,code='P0001')=>({message,code,details:null,hint:null});
 const now=()=>new Date().toISOString();
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
@@ -60,6 +60,7 @@ class Q{
  single(){this.one=true;return this}
  insert(rows){this.op='insert';this.rows=Array.isArray(rows)?rows:[rows];return this}
  update(v){this.op='update';this.vals=v;return this}
+ upsert(rows,o={}){this.op='upsert';this.rows=Array.isArray(rows)?rows:[rows];this.conflict=o.onConflict;return this}
  delete(){this.op='delete';return this}
  then(ok,no){return this.run().then(ok,no)}
  async run(){await new Promise(r=>setTimeout(r,15));const db=load(),T=this.table;
@@ -68,10 +69,17 @@ class Q{
   if(this.op!='select'){
    const p=prof(db);
    if(T=='settings'){if(p?.role!='admin')return{data:null,error:err('permission denied','42501')};Object.assign(db.settings,this.vals);save(db,[T]);return{data:null,error:null}}
-   if(p?.role!='admin'||!['parkings','units','gates','products','parking_units'].includes(T)||(T=='parking_units'&&this.op=='update'))return{data:null,error:err('new row violates row-level security policy','42501')};
+   if(p?.role!='admin'||!['parkings','units','gates','products','parking_units'].includes(T))return{data:null,error:err('new row violates row-level security policy','42501')};
+   if(stats.failWrite==T)return{data:null,error:{message:'boom',code:'XX000'}};
+   /* only parking_units may be updated: grant update (parking_id, unit_id) and policy admin_edit */
+   if(this.op=='upsert'){if(T!='parking_units'||this.conflict!='unit_id')return{data:null,error:err('permission denied for table '+T,'42501')};
+    for(const r of this.rows){if(!db.parkings.some(y=>y.id==r.parking_id)||!db.units.some(y=>y.id==r.unit_id))return{data:null,error:err('foreign key','23503')};
+     const x=db[T].find(y=>y.unit_id==r.unit_id);if(x)x.parking_id=r.parking_id;else db[T].push({parking_id:r.parking_id,unit_id:r.unit_id})}
+    save(db,[T]);return{data:null,error:null}}
    if(this.op=='insert'){const made=[];for(const r of this.rows){const x=T=='parking_units'?{...r}:{id:uid(),...r};
      if(T=='parking_units'&&(!db.parkings.some(y=>y.id==x.parking_id)||!db.units.some(y=>y.id==x.unit_id)))return{data:null,error:err('foreign key','23503')};
-     const dup=T=='parking_units'?db.parking_units.some(y=>y.parking_id==x.parking_id&&y.unit_id==x.unit_id):T=='products'?db.products.some(y=>y.gate_id==x.gate_id&&y.direction==x.direction&&y.name.toLowerCase()==x.name.toLowerCase()):db[T].some(y=>y.name.toLowerCase()==x.name.toLowerCase());
+     const dup=T=='parking_units'?db.parking_units.some(y=>y.unit_id==x.unit_id)   /* parking_units_one_parking: unique (unit_id) */
+     :T=='products'?db.products.some(y=>y.gate_id==x.gate_id&&y.direction==x.direction&&y.name.toLowerCase()==x.name.toLowerCase()):db[T].some(y=>y.name.toLowerCase()==x.name.toLowerCase());
      if(dup)return{data:null,error:err('duplicate key','23505')};made.push(x)}
     db[T].push(...made);save(db,[T]);return{data:this.ret?(this.one?made[0]:made):null,error:null}}
    if(this.op=='delete'){const keep=db[T].filter(r=>!this.f.every(f=>f(r)));const gone=db[T].filter(r=>this.f.every(f=>f(r)));

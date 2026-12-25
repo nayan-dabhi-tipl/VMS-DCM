@@ -16,11 +16,14 @@ const DBA=new Set(['gps','safety','sales','qadsend','qaddone','prio','call','clo
 const STAGE={guard:'Guard',gps:'GPS',safety:'Safety'};
 
 const unitName=id=>D.units.find(u=>u.id==id)?.name||'';
-/* units assigned to a parking by the admin */
+const parkingOf=uid=>D.parkings.find(p=>p.id==D.parkingUnits.find(x=>x.unit==uid)?.parking);
+/* "Kota" becomes "Kota parking"; "Birla Parking" stays as it is */
+const parkName=n=>!n||/parking/i.test(n)?n||'':n+' parking';
+/* units of a parking; one unit belongs to one parking only */
 const unitsOf=pid=>D.units.filter(u=>D.parkingUnits.some(x=>x.parking==pid&&x.unit==u.id));
 const me=()=>{if(!ME||ME.must_change_password)return null;const g=D.gates.find(x=>x.id==ME.gate_id);
  return{id:ME.id,name:ME.name,role:ME.role,parkingId:ME.parking_id,gateId:ME.gate_id,parking:D.parkings.find(p=>p.id==ME.parking_id)?.name||'',gate:g?.name||'',gateUnit:g?unitName(g.unit):''}};
-const place=u=>u.gate?u.gate+(u.gateUnit?', '+u.gateUnit:''):u.parking?u.parking+' parking':u.role=='gate'||ATPARK.includes(u.role)?'':'All units';
+const place=u=>u.gate?u.gate+(u.gateUnit?', '+u.gateUnit:''):u.parking?parkName(u.parking):u.role=='gate'||ATPARK.includes(u.role)?'':'All units';
 const truck=id=>S.trucks.find(t=>t.id==id);
 const isReady=t=>t.safety=='ok'&&(t.dir=='in'||(t.gps=='yes'&&t.sales=='ok'));
 const isHeld=t=>[t.gps,t.safety,t.sales].includes('no');
@@ -48,7 +51,7 @@ function track(t){
  return`<ol class="track">${s.map(([l,v])=>`<li class="${c(v)}">${l}<span hidden>${c(v)=='d'?' done':c(v)=='x'?' not OK':' pending'}</span></li>`).join('')}</ol>`}
 const prioCtl=t=>t.called?`<div class="sub">${t.prio?'Priority was '+PRIO[t.prio]:'Normal priority'}</div>`:`<div><div class="prio" role="group" aria-label="Priority of ${E(t.no)}">${PRIO.map((p,i)=>`<button data-a="prio" data-id="${t.id}" data-v="${i}" aria-pressed="${t.prio==i}">${p}</button>`).join('')}</div>${t.prioBy?`<div class="sub">Set by ${E(t.prioBy)}</div>`:''}</div>`;
 const row=(t,p)=>`<article class="row"><div>${plate(t,1)}<div class="sub">${t.dir=='out'?'Outward':'Inward'}, ${waited(t)}</div></div><div><strong>${items(t)}</strong><div class="sub">${E(t.unitName)}, ${E(t.gate)}</div></div>${track(t)}${p&&!t.closed?prioCtl(t):`<div>${tag(stat(t))} ${prioTag(t)}</div>`}</article>`;
-const wideRow=t=>`<article class="row"><div>${plate(t,1)}<div class="sub">${t.dir=='out'?'Outward':'Inward'}, ${t.closed&&!today(t.closed)?'closed '+when(t.closed):waited(t)}</div></div><div><strong>${items(t)}</strong><div class="sub">${E(t.unitName)}, ${E(t.gate)}, ${E(t.parking)} parking</div></div>${track(t)}<div>${tag(stat(t))} ${prioTag(t)}</div></article>`;
+const wideRow=t=>`<article class="row"><div>${plate(t,1)}<div class="sub">${t.dir=='out'?'Outward':'Inward'}, ${t.closed&&!today(t.closed)?'closed '+when(t.closed):waited(t)}</div></div><div><strong>${items(t)}</strong><div class="sub">${E(t.unitName)}, ${E(t.gate)}, ${E(parkName(t.parking))}</div></div>${track(t)}<div>${tag(stat(t))} ${prioTag(t)}</div></article>`;
 
 /* the database sends only the trucks this user may see; this keeps the screens to the own parking or gate */
 function scope(){const u=me();return S.trucks.filter(t=>ATPARK.includes(u.role)?t.parkingId==u.parkingId&&(u.role!='gps'||t.dir=='out'):u.role=='gate'?t.gateId==u.gateId:u.role=='qad'?!!t.qad:true)}
@@ -73,7 +76,7 @@ const HEAD={'guard/calls':['Called trucks','A gate has asked for these trucks. C
 'sales/todo':['Verify trucks','Match the product with your own system, then mark it OK.'],'sales/done':['Verified trucks','You can change the answer until the truck is called.'],
 'sales/all':['All trucks','Live status of every truck. Set priority until it is called.'],'marketing/prio':['Set priority','Trucks not called yet. Sales can also change this priority.'],'marketing/all':['All trucks','Live status of every truck, in every parking.'],
 'gate/ready':['Ready trucks','All approvals are done. The highest priority is on top.'],'gate/called':['Gate entry','Called trucks. Save the entry when the truck reaches your gate.'],'gate/closed':['Completed','Trucks with a closed record at this gate. Today first; older ones with Load more.'],
-'admin/setup':['Setup','Add units, then parking with its units, then gates. Products and users come after this.'],'admin/users':['Users','The parking or gate is fixed when the user is created.'],'admin/products':['Products','Unit, gate and type here decide what the guard can select.']};
+'admin/setup':['Setup','Work in this order: Parking, Units, Gates, then Products and Users.'],'admin/users':['Users','The parking or gate is fixed when the user is created.'],'admin/products':['Products','Unit, gate and type here decide what the guard can select.']};
 
 const moreBtn=()=>S.more?`<div class="acts more"><button class="btn" data-a="more">Load older completed trucks</button></div>`:'';
 const listOf=()=>{const q=U.q.toLowerCase().replace(/\s/g,''),hit=t=>!q||(t.no+t.driver+t.items.join('')+t.gate+t.unitName).toLowerCase().replace(/\s/g,'').includes(q);
@@ -127,7 +130,7 @@ function entry(){
  ()=>`<h2 id="sh" tabindex="-1">Which product?</h2><p>${type} products of ${E(unitName(d.unit))}. Select one or more.</p><input id="pq" type="search" placeholder="Search product" aria-label="Search product" autocomplete="off" value="${E(U.pq||'')}"><div class="plist" id="plist">${plist()}</div>${many?'<p style="color:var(--mute);font-size:14px;margin-top:12px">Products of one gate can go together. The rule for two gates is waiting for the client.</p>':''}`,
  ()=>`<h2 id="sh" tabindex="-1">Truck and driver details</h2><p>All fields are required.</p><div class="fields">${f('no','Truck number','autocapitalize="characters" placeholder="GJ16 AB 1234"')}${f('driver','Driver name','autocapitalize="words"')}${f('phone','Driver mobile','type="tel" inputmode="numeric" maxlength="14" placeholder="10 digits"')}</div>`,
  ()=>`<h2 id="sh" tabindex="-1">Photo of the letter / PO</h2><p>${D.need.guard?'At least one photo or file is required.':'Optional.'} A PDF can be 5 MB at most.</p>${uploader('draft',PICS.draft||[])}`,
- ()=>`<h2 id="sh" tabindex="-1">Check and save</h2><p>${E(me().parking)} parking</p><div class="rev">${[['Type',type,1],['Unit',E(unitName(d.unit)),2],['Product',D.products.filter(p=>d.items.includes(p.id)).map(p=>pn(p.name)).join(', '),3],['Gate',E(dgate()),0],['Truck',E(d.no.trim().toUpperCase().replace(/\s+/g,' ')),4],['Driver',E(d.driver),4],['Mobile',E(d.phone),4],['Photos',np,5]].map(([a,b,k])=>`<div><span>${a}</span><strong>${b}</strong>${k?`<button data-a="step" data-id="${k}" aria-label="Edit ${a}">Edit</button>`:''}</div>`).join('')}</div>`];
+ ()=>`<h2 id="sh" tabindex="-1">Check and save</h2><p>${E(parkName(me().parking))}</p><div class="rev">${[['Type',type,1],['Unit',E(unitName(d.unit)),2],['Product',D.products.filter(p=>d.items.includes(p.id)).map(p=>pn(p.name)).join(', '),3],['Gate',E(dgate()),0],['Truck',E(d.no.trim().toUpperCase().replace(/\s+/g,' ')),4],['Driver',E(d.driver),4],['Mobile',E(d.phone),4],['Photos',np,5]].map(([a,b,k])=>`<div><span>${a}</span><strong>${b}</strong>${k?`<button data-a="step" data-id="${k}" aria-label="Edit ${a}">Edit</button>`:''}</div>`).join('')}</div>`];
  return`<header><h1>New truck entry</h1></header><section class="wiz"><ol class="steps">${STEPS.map((l,i)=>`<li><button data-a="step" data-id="${i+1}" class="${i+1<max&&i+1!=st?'done':''}" ${i+1==st?'aria-current="step"':''} ${i+1>max?'disabled':''}><i>${i+1}</i><span>${l}</span></button></li>`).join('')}</ol><div class="stepb">${B[st-1]()}${d.err?`<p class="err" role="alert" style="margin-top:14px">${E(d.err)}</p>`:''}</div><div class="foot">${st>1?`<button class="btn" data-a="step" data-id="${st-1}">Back</button>`:''}${st<6?`<button class="btn pri" id="next" data-a="next" ${st!=4&&problem(st)?'disabled':''}>Next</button>`:'<button class="btn pri" data-a="saveEntry">Save entry</button>'}</div></section>`}
 
 const change=(t,k,y)=>t[k]=='no'?btn(k,t.id,y,'yes','data-v="'+(k=='gps'?'yes':'ok')+'"'+(k=='safety'&&t.qad=='sent'?' disabled title="Wait for QAD"':'')):btn(k,t.id,k=='gps'?'Change to No':'Change to reject','rej','data-v="no"');
@@ -143,18 +146,33 @@ function body(role,tab){
  if(k=='gate/ready'){const o=L.filter(t=>t.dir=='out').length,f=['out','in'].includes(U.gf)?U.gf:'';return`<div class="stats">${[['out',o,'Outward, to pick up'],['in',L.length-o,'Inward, to deliver']].map(([d,n,l])=>`<button data-a="gf" data-id="${d}" aria-pressed="${f==d}"><b>${n}</b>${l}</button>`).join('')}</div>`+cards(L.filter(t=>!f||t.dir==f),t=>card(t,dirTag(t)+prioTag(t),[['Product',items(t)],['Parking',E(t.parking)],['Waiting',waited(t)]],btn('call',t.id,'Call to gate','pri'),1),'No truck is ready','A truck appears here when its approvals are complete.')}
  if(role=='gate')return cards(L,t=>card(t,t.closed?tag(['Completed','ok']):dirTag(t),[['Product',items(t)],['Driver',E(t.driver)],['Called at',when(t.called)],...(t.closed?[['Entry at',when(t.closed)]]:[])],t.closed?'':btn('close',t.id,'Save gate entry','pri'),1),'No truck here',tab=='called'?'Call a truck from the ready list.':'Completed trucks appear after gate entry.')+(tab=='closed'&&!limit?moreBtn():'');
  if(!D.ready)return notReady();
- const opt=(l,v)=>l.map(x=>`<option value="${E(x[0])}" ${v==x[0]?'selected':''}>${E(x[1])}</option>`).join(''),err=k=>U.err==k?`<p class="err" role="alert" style="margin-top:10px">${E(U.msg)}</p>`:'',keep=id=>E(U.keep?.[id]||'');
- const del=(k,id,l)=>`<button class="del" data-a="del" data-id="${E(id)}" data-v="${k}" aria-label="Delete ${E(l)}">${U.sure==k+id?'Tap again to delete':'Delete'}</button>`;
- if(tab=='setup')return`<div class="cards">
- <section class="card"><h2 class="sec" style="margin:0">Parking</h2><div class="add"><input id="kname" aria-label="Parking name" placeholder="Parking name" value="${keep('kname')}"><button class="btn pri" data-a="addParking">Add</button></div>${D.units.length?`<div class="pu" role="group" aria-label="Units of the new parking">${D.units.map(u=>`<label class="sw"><input type="checkbox" id="nu-${E(u.id)}" data-nu="${E(u.id)}" ${(U.nu||[]).includes(u.id)?'checked':''}>${E(u.name)}</label>`).join('')}</div>`:''}${err('p')}<div>${D.parkings.map(p=>{const mine=unitsOf(p.id);return`<div class="pk"><div class="li"><strong>${E(p.name)}</strong>${del('parking',p.id,p.name)}</div>${mine.length?'':'<p class="nou">No units assigned</p>'}${D.units.length?`<div class="pu" role="group" aria-label="Units of ${E(p.name)}">${D.units.map(u=>`<label class="sw"><input type="checkbox" id="pu-${E(p.id)}-${E(u.id)}" data-pu="${E(p.id)}" value="${E(u.id)}" ${mine.includes(u)?'checked':''}>${E(u.name)}</label>`).join('')}</div>`:''}</div>`}).join('')||'No parking added yet.'}</div></section>
- <section class="card"><h2 class="sec" style="margin:0">Units</h2><div class="add"><input id="nname" aria-label="Unit name" placeholder="Unit name" value="${keep('nname')}"><button class="btn pri" data-a="addUnit">Add</button></div>${err('u')}<div>${D.units.map(u=>`<div class="li"><strong>${E(u.name)}</strong>${del('unit',u.id,u.name)}</div>`).join('')||'No unit added yet.'}</div></section>
- <section class="card"><h2 class="sec" style="margin:0">Gates</h2><div class="add"><select id="gunit" aria-label="Unit of the gate">${opt(D.units.map(u=>[u.id,u.name]),U.gunit)}</select><input id="gname" aria-label="Gate name" placeholder="Gate name" value="${keep('gname')}"><button class="btn pri" data-a="addGate" ${D.units.length?'':'disabled'}>Add</button></div>${err('g')}<div>${D.gates.map(g=>`<div class="li"><span><strong>${E(g.name)}</strong>, ${E(unitName(g.unit))}</span>${del('gate',g.id,g.name)}</div>`).join('')||'No gate added yet.'}</div></section>
- <section class="card"><h2 class="sec" style="margin:0">Rules</h2>${[['guard','Guard must add a photo or file'],['gps','GPS team must add a photo or file'],['safety','Safety team must add a photo or file'],['tone','Play a tone for new work and priority trucks']].map(([k,l])=>`<label class="sw"><input type="checkbox" id="need-${k}" data-need="${k}" ${D.need[k]?'checked':''}>${l}</label>`).join('')}</section></div>`;
- if(tab=='users'){const gateOf=id=>D.gates.find(g=>g.id==id),where=u=>u.gate_id?(g=>g?g.name+', '+unitName(g.unit):'')(gateOf(u.gate_id)):u.parking_id?(D.parkings.find(p=>p.id==u.parking_id)?.name||'')+' parking':'All';
-  return`<div class="panel"><form id="userForm" class="fields" novalidate autocomplete="off"><label><span class="lab">Name</span><input id="uname" autocomplete="off" maxlength="80"></label><label><span class="lab">User ID</span><input id="uid" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="e.g. guard.p1"></label><label><span class="lab">Role</span><select id="urole">${opt(Object.entries(ROLES),'guard')}</select></label><label id="wpark"><span class="lab">Parking</span><select id="upark">${opt(D.parkings.map(p=>[p.id,p.name]))}</select></label><label id="wgate" hidden><span class="lab">Gate</span><select id="ugate">${opt(D.gates.map(g=>[g.id,g.name+', '+unitName(g.unit)]))}</select></label>${pwField('upw','Temporary password','new-password')}${showBtn}<button class="btn pri" type="submit">Add user</button><p class="err" role="alert" style="grid-column:1/-1;margin:0"></p></form><p style="color:var(--mute);font-size:14px;margin-top:12px">User ID: 3 to 40 characters, only a-z, 0-9, dot, _ and -. The user must change the temporary password at the first sign-in. Parking and gate cannot be changed later.</p></div>
- <table class="stack"><thead><tr><th>Name</th><th>User ID</th><th>Role</th><th>Works at</th><th>Status</th><th></th></tr></thead><tbody>${D.users.map(u=>`<tr><td data-l="Name"><strong>${E(u.name)}</strong></td><td data-l="User ID">${E(u.user_id)}</td><td data-l="Role">${E(ROLES[u.role]||u.role)}</td><td data-l="Works at">${E(where(u))}</td><td data-l="Status">${tag(!u.active?['Disabled','no']:u.must_change_password?['New password due','wait']:['Active','ok'])}</td><td>${u.id==ME.id?'<span style="color:var(--mute)">You</span>':`<span class="acts">${btn('resetpw',u.id,'Reset password')}${u.active?btn('active',u.id,U.sure=='off'+u.id?'Tap again to disable':'Disable','rej','data-v="off"'):btn('active',u.id,'Enable','','data-v="on"')}</span>`}</td></tr>`).join('')}</tbody></table>`}
- return`<div class="panel"><div class="fields"><label><span class="lab">Product name</span><input id="pname" autocomplete="off" value="${keep('pname')}"></label><label><span class="lab">Gate</span><select id="pgate">${opt(D.gates.map(g=>[g.id,unitName(g.unit)+', '+g.name]),U.pgate)}</select></label><label><span class="lab">Type</span><select id="pdir">${opt([['out','Outward'],['in','Inward']],U.pdir)}</select></label><button class="btn pri" data-a="addProduct" ${D.gates.length?'':'disabled'}>Add product</button></div>${err('d')}${D.gates.length?'':'<p style="margin-top:10px">Add a unit and a gate in Setup first.</p>'}</div>${D.products.length?`<div class="filters"><input id="q" type="search" placeholder="Search product or gate" aria-label="Search products" value="${E(U.q)}" autocomplete="off"></div><table class="stack"><thead><tr><th>Product</th><th>Unit</th><th>Gate</th><th>Type</th><th></th></tr></thead><tbody id="list">${prodRows()}</tbody></table>`:'<div class="empty"><b>No products yet</b>Add the products one by one with the form above. Each product needs its gate and type.</div>'}`}
-const prodRows=()=>{const q=U.q.toLowerCase();return D.products.filter(p=>(p.name+p.gate+unitName(p.unit)).toLowerCase().includes(q)).map(p=>`<tr><td data-l="Product"><strong>${pn(p.name)}</strong></td><td data-l="Unit">${E(unitName(p.unit))}</td><td data-l="Gate">${E(p.gate)}</td><td data-l="Type">${p.dir=='out'?'Outward':'Inward'}</td><td><button class="del" data-a="del" data-v="product" data-id="${E(p.id)}" aria-label="Delete ${E(p.name)}">${U.sure=='product'+p.id?'Tap again to delete':'Delete'}</button></td></tr>`).join('')};
+ const opt=(l,v)=>l.map(x=>`<option value="${E(x[0])}" ${v==x[0]?'selected':''}>${E(x[1])}</option>`).join(''),err=k=>U.err==k?`<p class="err" role="alert">${E(U.msg)}</p>`:'',keep=id=>E(U.keep?.[id]||'');
+ if(tab=='setup')return setup(opt,err,keep);
+ if(tab=='users'){const gateOf=id=>D.gates.find(g=>g.id==id),where=u=>u.gate_id?(g=>g?g.name+', '+unitName(g.unit):'')(gateOf(u.gate_id)):u.parking_id?parkName(D.parkings.find(p=>p.id==u.parking_id)?.name):'All';
+  return`<section class="panel"><h2 class="sec">Add a user</h2><form id="userForm" class="fields" novalidate autocomplete="off"><label><span class="lab">Name</span><input id="uname" autocomplete="off" maxlength="80"></label><label><span class="lab">User ID</span><input id="uid" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="e.g. guard.p1"></label><label><span class="lab">Role</span><select id="urole">${opt(Object.entries(ROLES),'guard')}</select></label><label id="wpark"><span class="lab">Parking</span><select id="upark">${opt(D.parkings.map(p=>[p.id,p.name]))}</select></label><label id="wgate" hidden><span class="lab">Gate</span><select id="ugate">${opt(D.gates.map(g=>[g.id,g.name+', '+unitName(g.unit)]))}</select></label><div class="pwbox"><label for="upw"><span class="lab">Temporary password</span></label><input id="upw" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required><button type="button" class="plain" data-a="showpw" data-short="1" aria-label="Show password" aria-pressed="false">Show</button></div><button class="btn pri" type="submit">Add user</button><p class="err" role="alert"></p></form><p class="hint">User ID: 3 to 40 characters, only a-z, 0-9, dot, _ and -. The user must change the temporary password at the first sign-in. Parking and gate cannot be changed later.</p></section>
+ ${table(['Name','User ID','Role','Works at','Status',''],D.users.map(u=>`<tr><td data-l="Name"><strong>${E(u.name)}</strong></td><td data-l="User ID">${E(u.user_id)}</td><td data-l="Role">${E(ROLES[u.role]||u.role)}</td><td data-l="Works at">${E(where(u))}</td><td data-l="Status">${tag(!u.active?['Disabled','no']:u.must_change_password?['New password due','wait']:['Active','ok'])}</td><td class="do">${u.id==ME.id?'<span class="you">You</span>':`<span class="acts">${btn('resetpw',u.id,'Reset password')}${u.active?btn('active',u.id,U.sure=='off'+u.id?'Tap again to disable':'Disable','rej','data-v="off"'):btn('active',u.id,'Enable','','data-v="on"')}</span>`}</td></tr>`).join(''))}`}
+ const no=D.gates.length?'':'disabled';
+ return`${panel('Add a product',`<label><span class="lab">Product name</span><input id="pname" autocomplete="off" value="${keep('pname')}" ${no}></label><label><span class="lab">Gate</span><select id="pgate" ${no}>${opt(D.gates.map(g=>[g.id,unitName(g.unit)+', '+g.name]),U.pgate)}</select></label><label><span class="lab">Type</span><select id="pdir" ${no}>${opt([['out','Outward'],['in','Inward']],U.pdir)}</select></label><button class="btn pri" data-a="addProduct" ${no}>Add product</button>`,no?'<p class="note">Add a gate first.</p>':err('d'))}${D.products.length?`<div class="filters"><input id="q" type="search" placeholder="Search product or gate" aria-label="Search products" value="${E(U.q)}" autocomplete="off"></div>${table(['Product','Unit','Gate','Type',''],prodRows())}`:none('No products yet','Add the products one by one with the form above. Each product needs its gate and type.')}`}
+/* admin forms and tables: the same look on Setup, Products and Users */
+const panel=(title,fields,below)=>`<section class="panel"><h2 class="sec">${title}</h2><div class="fields">${fields}</div>${below}</section>`;
+const table=(heads,rows)=>`<div class="tbl"><table class="stack"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody id="list">${rows}</tbody></table></div>`;
+const delBtn=(k,id,l)=>btn('del',id,U.sure==k+id?'Tap again to delete':'Delete','rej',`data-v="${k}" aria-label="${U.sure==k+id?'Tap again to delete':'Delete'} ${E(l)}"`);
+/* Setup: one tab for each list. Order everywhere: Parking, Units, Gates, Products, Users. */
+const SETUP=[['parking','Parking'],['units','Units'],['gates','Gates'],['rules','Rules']];
+function setup(opt,err,keep){
+ const st=SETUP.some(x=>x[0]==U.st)?U.st:'parking',name=(id,l,x='')=>`<label><span class="lab">${l}</span><input id="${id}" autocomplete="off" maxlength="80" value="${keep(id)}" ${x}></label>`;
+ const pick=(id,l,list,v,x)=>`<label><span class="lab">${l}</span><select id="${id}" ${x}><option value="">Select ${l.toLowerCase()}</option>${opt(list.map(o=>[o.id,o.name]),v)}</select></label>`;
+ const add=(a,l,x='')=>`<button class="btn pri" data-a="${a}" ${x}>${l}</button>`,first=l=>`<p class="note">Add a ${l} first.</p>`,mute=s=>`<span class="nou">${s}</span>`;
+ const T={
+ parking:()=>panel('Add a parking',name('kname','Parking name')+add('addParking','Add parking'),err('p'))
+  +(D.parkings.length?table(['Parking','Units',''],D.parkings.map(p=>`<tr><td data-l="Parking"><strong>${E(p.name)}</strong></td><td data-l="Units">${E(unitsOf(p.id).map(u=>u.name).join(', '))||mute('No units yet')}</td><td class="do">${delBtn('parking',p.id,p.name)}</td></tr>`).join('')):none('No parking yet','Add the first parking with the form above.')),
+ units:()=>{const no=D.parkings.length?'':'disabled';return panel('Add a unit',name('nname','Unit name',no)+pick('npark','Parking',D.parkings,U.npark,no)+add('addUnit','Add unit',no),(no?first('parking'):'')+err('u'))
+  +(D.units.length?table(['Unit','Parking','Gates',''],D.units.map(u=>{const p=parkingOf(u.id);return`<tr><td data-l="Unit"><strong>${E(u.name)}</strong></td><td data-l="Parking"><select id="up-${E(u.id)}" data-pu="${E(u.id)}" class="${p?'':'due'}" aria-label="Parking of ${E(u.name)}" ${no}>${p?'':'<option value="" selected disabled>Select parking</option>'}${opt(D.parkings.map(x=>[x.id,x.name]),p?.id)}</select></td><td data-l="Gates">${E(D.gates.filter(g=>g.unit==u.id).map(g=>g.name).join(', '))||mute('No gates yet')}</td><td class="do">${delBtn('unit',u.id,u.name)}</td></tr>`}).join('')):none('No units yet','Each unit belongs to one parking.'))},
+ gates:()=>{const no=D.units.length?'':'disabled';return panel('Add a gate',name('gname','Gate name',no)+pick('gunit','Unit',D.units,U.gunit,no)+add('addGate','Add gate',no),(no?first('unit'):'')+err('g'))
+  +(D.gates.length?table(['Gate','Unit','Parking','Products',''],D.gates.map(g=>`<tr><td data-l="Gate"><strong>${E(g.name)}</strong></td><td data-l="Unit">${E(unitName(g.unit))}</td><td data-l="Parking">${E(parkingOf(g.unit)?.name)||mute('Not selected')}</td><td data-l="Products">${D.products.filter(p=>p.gateId==g.id).length}</td><td class="do">${delBtn('gate',g.id,g.name)}</td></tr>`).join('')):none('No gates yet','Each gate belongs to one unit.'))},
+ rules:()=>`<section class="panel"><h2 class="sec">Rules</h2><div>${[['guard','Guard must add a photo or file'],['gps','GPS team must add a photo or file'],['safety','Safety team must add a photo or file'],['tone','Play a tone for new work and priority trucks']].map(([k,l])=>`<label class="sw"><input type="checkbox" id="need-${k}" data-need="${k}" ${D.need[k]?'checked':''}>${l}</label>`).join('')}</div></section>`};
+ return`<div class="tabs" role="group" aria-label="Setup">${SETUP.map(([k,l])=>`<button data-a="stab" data-id="${k}" aria-pressed="${st==k}">${l}</button>`).join('')}</div>${T[st]()}`}
+const prodRows=()=>{const q=U.q.toLowerCase();return D.products.filter(p=>(p.name+p.gate+unitName(p.unit)).toLowerCase().includes(q)).map(p=>`<tr><td data-l="Product"><strong>${pn(p.name)}</strong></td><td data-l="Unit">${E(unitName(p.unit))}</td><td data-l="Gate">${E(p.gate)}</td><td data-l="Type">${p.dir=='out'?'Outward':'Inward'}</td><td class="do">${delBtn('product',p.id,p.name)}</td></tr>`).join('')||'<tr><td colspan="5" class="nou">No product found. Change the search.</td></tr>'};
 /* data is loading, or could not load */
 const notReady=()=>(D.failed&&!D.ready)||(S.failed&&!S.ready)?`<div class="empty"><b>Cannot load the data</b>Check the internet and try again.<div class="acts" style="justify-content:center;margin-top:16px"><button class="btn" style="flex:0 1 200px" data-a="reload">Try again</button></div></div>`:'<p style="color:var(--mute)">Loading...</p>';
 
@@ -193,7 +211,7 @@ setInterval(()=>{if(!document.hidden&&me()&&STARTED)refresh({detect:true})},4500
 function redraw(){
  const v=$('view'),a=document.activeElement,fid=a&&v.contains(a)?a.id:'',vals={};let s0=null,s1=null;
  try{s0=a.selectionStart;s1=a.selectionEnd}catch(e){}
- v.querySelectorAll('input[id],select[id],textarea[id]').forEach(i=>{if(!['checkbox','radio','file'].includes(i.type))vals[i.id]=i.value});
+ v.querySelectorAll('input[id],select[id],textarea[id]').forEach(i=>{if(!['checkbox','radio','file'].includes(i.type)&&!i.dataset.pu)vals[i.id]=i.value});
  draw(1);
  for(const [id,val] of Object.entries(vals)){const i=$(id);if(i&&!['checkbox','radio','file'].includes(i.type)&&(i.tagName!='SELECT'||[...i.options].some(o=>o.value==val)))i.value=val}
  if($('urole')){$('wpark').hidden=!ATPARK.includes($('urole').value);$('wgate').hidden=$('urole').value!='gate'}
@@ -215,7 +233,7 @@ async function act(b,work){
 
 /* dashboards */
 const today=ms=>ms&&new Date(ms).toDateString()==new Date().toDateString();
-const bars=(title,rows)=>{const m=Math.max(1,...rows.map(r=>r[1]));return`<section class="card"><h2 class="sec" style="margin:0">${title}</h2><div>${rows.map(([l,n])=>`<div class="bar"><span>${E(l)}</span><i><b style="width:${n/m*100}%"></b></i><strong>${n}</strong></div>`).join('')||'No data yet.'}</div></section>`};
+const bars=(title,rows)=>{const m=Math.max(1,...rows.map(r=>r[1]));return`<section class="card"><h2 class="sec">${title}</h2><div>${rows.map(([l,n])=>`<div class="bar"><span>${E(l)}</span><i><b style="width:${n/m*100}%"></b></i><strong>${n}</strong></div>`).join('')||'No data yet.'}</div></section>`};
 function home(){
  const u=me(),T=scope(),r=u.role,open=T.filter(t=>!t.closed),wait=open.filter(t=>!t.called),n=(l,f)=>l.filter(f).length,ready=n(wait,isReady),hold=n(wait,isHeld),called=n(open,t=>t.called),doneToday=n(T,t=>today(t.closed)),doneAll=S.oldDone+doneToday,out=wait.filter(t=>t.dir=='out');
  const tiles={guard:[['At parking now',wait.length,'mine'],['Called by gate',called,'calls',1],['Entered today',n(T,t=>today(t.t)),'mine'],['Completed today',doneToday,'mine'],['Completed, all days',doneAll,'mine']],
@@ -229,7 +247,7 @@ function home(){
  const main={guard:'calls',gps:'todo',safety:'todo',qad:'todo',sales:'todo',marketing:'prio',gate:'called'}[r],title={guard:'Trucks to send now',gate:'Trucks on the way to your gate',marketing:'Next in line'}[r]||'Work waiting for you';
  let h=`<header><h1>${E(u.name)}</h1><p>${E(ROLES[r])}${place(u)?', '+E(place(u)):''}</p></header><div class="stats">${tiles.map(([l,c,t,hot])=>`<button data-a="tab" data-id="${t}" class="${hot&&c?'hot':''}"><b>${c}</b>${l}</button>`).join('')}</div>`;
  if(r=='guard')h+=`<button class="btn pri big" data-a="tab" data-id="entry">New truck entry</button>`;
- if(r=='admin'&&!(D.parkings.length&&D.gates.length&&D.products.length&&D.users.length>1))h+=`<section class="card"><h2 class="sec" style="margin:0">Finish the setup</h2>${[['Add parking',D.parkings.length,'setup'],['Add units',D.units.length,'setup'],['Add gates',D.gates.length,'setup'],['Add products',D.products.length,'products'],['Add users',D.users.length-1,'users']].map(([l,c,t])=>`<div class="li"><span class="tag ${c?'ok':'wait'}">${c?c+' added':'Pending'}</span><strong>${l}</strong><button class="btn" style="flex:none" data-a="tab" data-id="${t}">Open</button></div>`).join('')}</section>`;
+ if(r=='admin'&&!(D.parkings.length&&D.units.length&&D.units.every(u=>parkingOf(u.id))&&D.gates.length&&D.products.length&&D.users.length>1))h+=`<section class="card"><h2 class="sec">Finish the setup</h2><div>${[['Add parking',D.parkings.length,'setup','parking'],['Add units',D.units.length,'setup','units'],['Add gates',D.gates.length,'setup','gates'],['Add products',D.products.length,'products'],['Add users',D.users.length-1,'users']].map(([l,c,t,v])=>{const due=v=='units'?D.units.filter(u=>!parkingOf(u.id)).length:0;return`<div class="li"><strong>${l}</strong><span class="tag ${c&&!due?'ok':'wait'}">${due?due+' without parking':c?c+' added':'Pending'}</span><button class="btn" data-a="tab" data-id="${t}" data-v="${v||''}">Open</button></div>`}).join('')}</div></section>`;
  if(main){limit=4;h+=`<h2 class="sec">${title}</h2>`+body(r,main);limit=0}
  if(['sales','marketing','admin'].includes(r))h+=`<div class="duo">${bars('Trucks by status',[['In progress',n(wait,t=>!isReady(t)&&!isHeld(t))],['On hold',hold],['Ready',ready],['Called',called],['Completed today',doneToday]])}${bars('Open trucks by unit',[...new Set(open.map(t=>t.unitName))].sort().map(x=>[x,n(open,t=>t.unitName==x)]))}</div>`;
  return h}
@@ -280,7 +298,7 @@ const A={
  logout:async()=>{try{await signOut()}catch(x){return toast(x.message)}reset();draw()},
  retry:async()=>{AUTH.down=false;draw();await boot()},
  hide:()=>{$('toast').hidden=true},
- tab:id=>start(id),filter:id=>{U.f=id},gf:id=>{U.gf=U.gf==id?'':id},
+ tab:(id,v)=>{start(id);U.err='';U.keep={};if(v)U.st=v},stab:id=>{U.st=id;U.err='';U.keep={}},filter:id=>{U.f=id},gf:id=>{U.gf=U.gf==id?'':id},
  dir:id=>{const d=U.draft;if(d.dir!=id){Object.assign(d,{dir:id,unit:'',items:[]});U.pq=''}d.err='';d.step=2},
  unit:id=>{const d=U.draft;if(d.unit!=id){Object.assign(d,{unit:id,items:[]});U.pq=''}d.err='';d.step=3},
  step:id=>{U.draft.err='';U.draft.step=+id},next:()=>{const d=U.draft;d.err=problem(d.step);if(!d.err)d.step++},
@@ -299,7 +317,7 @@ const A={
  qadsend:(id,v,b)=>act(b,async()=>{await rpc('send_to_qad',{p_truck:+id});return truck(id)?.no+' sent to QAD.'}),
  qaddone:(id,v,b)=>act(b,async()=>{await rpc('qad_done',{p_truck:+id});return 'QAD done. Safety can see it now.'}),
  prio:(id,v,b)=>act(b,async()=>{await rpc('set_priority',{p_truck:+id,p_priority:+v});return `${truck(id)?.no} priority is ${PRIO[v]}.`}),
- call:(id,v,b)=>act(b,async()=>{const t=truck(id);await rpc('call_to_gate',{p_truck:+id});return `${t?.no} called. The ${t?.parking} parking guard can see it now.`}),
+ call:(id,v,b)=>act(b,async()=>{const t=truck(id);await rpc('call_to_gate',{p_truck:+id});return `${t?.no} called. The guard of ${parkName(t?.parking)} can see it now.`}),
  close:(id,v,b)=>act(b,async()=>{await rpc('gate_entry',{p_truck:+id});return `Gate entry saved. The record of ${truck(id)?.no} is closed.`}),
  later:(id,v,b)=>act(b,async()=>{for(const t of alerts()){ACTED[t.id]=Date.now();await rpc('popup_later',{p_truck:t.id})}return ''}),
  more:(id,v,b)=>act(b,async()=>(await loadMore())?'':'There are no older completed trucks.'),
@@ -311,15 +329,13 @@ const A={
  shut:()=>$('dlg').close(),
  unpic:(id,i)=>{const l=PICS[id]||[],[p]=l.splice(+i,1);if(p?.url)URL.revokeObjectURL(p.url);if(!l.length)delete PICS[id]},
  reload:()=>{D.failed=false;S.failed=false;refresh({setup:true})},
- addParking:()=>{const n=$('kname').value.trim(),units=(U.nu||[]).filter(id=>D.units.some(u=>u.id==id));U.err='';U.focus='kname';U.keep={kname:n};
-  if(!n){U.err='p';U.msg='Enter a name.';return}
-  if(D.parkings.some(x=>same(x.name,n))){U.err='p';U.msg='This name already exists.';return}
-  return dbDo(()=>dbAddParking(n,units),()=>{U.nu=[];return n+' added.'+(units.length?'':' No units assigned yet.')},'p')},
- addUnit:()=>addRow('u','nname','units',{}),
- addGate:()=>{const unit=$('gunit').value;U.gunit=unit;return addRow('g','gname','gates',{unit_id:unit})},
+ addParking:()=>addRow('p','kname','parkings',{}),
+ addUnit:()=>{const n=$('nname').value.trim(),parking=$('npark').value;U.npark=parking;
+  return addRow('u','nname','units',{},null,parking?'':'Select a parking.','npark',()=>dbAddUnit(n,parking))},
+ addGate:()=>{const unit=$('gunit').value;U.gunit=unit;return addRow('g','gname','gates',{unit_id:unit},null,unit?'':'Select a unit.','gunit')},
  addProduct:()=>{const gate=$('pgate').value,dir=$('pdir').value;U.pgate=gate;U.pdir=dir;return addRow('d','pname','products',{gate_id:gate,direction:dir},n=>D.products.some(p=>same(p.name,n)&&p.gateId==gate&&p.dir==dir))},
  del:(id,k)=>{if(U.sure!=k+id){U.sure=k+id;return}U.sure='';
-  const [table,used]={parking:['parkings','Cannot delete. Users or trucks use this parking.'],unit:['units','Cannot delete. Remove its gates first.'],gate:['gates','Cannot delete. Remove its products and users first. Trucks may also use this gate.'],product:['products','']}[k];
+  const [table,used]={parking:['parkings','Cannot delete. Users or trucks use this parking.'],unit:['units','Cannot delete. Remove its gates first. Trucks may also use this unit.'],gate:['gates','Cannot delete. Remove its products and users first. Trucks may also use this gate.'],product:['products','']}[k];
   return dbDo(()=>dbDelete(table,id,used),'Deleted.')},
  resetpw:id=>{const u=D.users.find(x=>x.id==id);if(!u||u.id==ME.id)return;
   $('dbody').innerHTML=`<form id="resetForm" class="pwform" data-id="${E(id)}" novalidate><div><h2 style="font-size:20px;font-weight:600">Reset password</h2><p style="color:var(--mute)">${E(u.name)} (${E(u.user_id)}) is signed out on every device and must change this password at the next sign-in.</p></div>${pwField('rpw','New temporary password','new-password')}${showBtn}<p class="err" role="alert"></p><div class="acts"><button class="btn" type="button" data-a="shut">Cancel</button><button class="btn pri" type="submit">Reset password</button></div></form>`;
@@ -329,16 +345,18 @@ const A={
 };
 /* database actions of the admin: one at a time, then load the data again */
 async function dbDo(work,ok,errKey){if(BUSY)return;BUSY=true;markBusy();const f=U.focus;let msg='';
- try{const r=await work();U.keep={};msg=typeof ok=='function'?ok(r):ok}catch(x){if(errKey){U.err=errKey;U.msg=x.message}else msg=x.message}
+ try{const r=await work();U.keep={};msg=typeof ok=='function'?ok(r):ok}catch(x){if(x.saved)U.keep={};if(errKey){U.err=errKey;U.msg=x.message}else msg=x.message}
  await syncSetup();BUSY=false;draw(1);if(msg)toast(msg);if(f)$(f)?.focus({preventScroll:true})}
-function addRow(k,field,table,row,exists){const n=$(field).value.trim();U.err='';U.focus=field;U.keep={[field]:n};
+/* need: message when the dropdown (id needId) is empty; save: own save function */
+function addRow(k,field,table,row,exists,need,needId,save){const n=$(field).value.trim();U.err='';U.focus=field;U.keep={[field]:n};
  if(!n){U.err=k;U.msg='Enter a name.';return}
  if(exists?exists(n):D[table].some(x=>same(x.name,n))){U.err=k;U.msg='This name already exists.';return}
- return dbDo(()=>dbAdd(table,{...row,name:n}),n+' added.',k)}
+ if(need){U.err=k;U.msg=need;U.focus=needId;return}
+ return dbDo(save||(()=>dbAdd(table,{...row,name:n})),n+' added.',k)}
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled){if(e.target==$('dlg')&&!['pop','reset'].includes($('dlg').dataset.k))$('dlg').close();return}
  const {a,id,v}=b.dataset;
- if(a=='showpw'){const on=b.getAttribute('aria-pressed')!='true';b.closest('form').querySelectorAll('input[autocomplete$="password"]').forEach(i=>i.type=on?'text':'password');b.setAttribute('aria-pressed',on);b.textContent=on?'Hide password':'Show password';return}
+ if(a=='showpw'){const on=b.getAttribute('aria-pressed')!='true';b.closest('form').querySelectorAll('input[autocomplete$="password"]').forEach(i=>i.type=on?'text':'password');b.setAttribute('aria-pressed',on);const l=on?'Hide password':'Show password';b.textContent=b.dataset.short?l.split(' ')[0]:l;if(b.dataset.short)b.setAttribute('aria-label',l);return}
  wake();if(BUSY&&DBA.has(a))return;
  if(!['del','active'].includes(a))U.sure='';U.focus='';
  const r=A[a]?.(id,v,b);if(['open','shut','resetpw','hide'].includes(a))return;
@@ -359,9 +377,8 @@ document.addEventListener('change',e=>{const t=e.target;
   (async()=>{for(const f of files){if((PICS[w]||[]).length>=10){toast('10 photos or files at most.');break}
    try{const p=await shrink(f);(PICS[w]=PICS[w]||[]).push(p);if(w=='draft')U.draft.err=''}catch(x){toast(x.message)}}redraw()})()}
  else if(t.dataset.need){U.focus=t.id;dbDo(()=>dbSetting(t.dataset.need,t.checked),'Rule saved.')}
- else if(t.dataset.pu){if(BUSY){t.checked=!t.checked;return}const p=D.parkings.find(x=>x.id==t.dataset.pu),u=D.units.find(x=>x.id==t.value),on=t.checked;U.focus=t.id;
-  dbDo(()=>dbParkingUnit(t.dataset.pu,t.value,on),`${u?.name} ${on?'added to':'removed from'} ${p?.name}.`)}
- else if(t.dataset.nu){U.nu=t.checked?[...new Set([...(U.nu||[]),t.dataset.nu])]:(U.nu||[]).filter(x=>x!=t.dataset.nu)}
+ else if(t.dataset.pu){if(BUSY){t.value=parkingOf(t.dataset.pu)?.id||'';return}const u=D.units.find(x=>x.id==t.dataset.pu),p=D.parkings.find(x=>x.id==t.value);if(!u||!p)return;U.err='';U.sure='';U.focus=t.id;
+  dbDo(()=>dbUnitParking(u.id,p.id),`${u.name} is now in ${parkName(p.name)}.`)}
  else if(t.id=='urole'){$('wpark').hidden=!ATPARK.includes(t.value);$('wgate').hidden=t.value!='gate'}
  else if(t.dataset.c){const d=U.draft;d.items=t.checked?[...d.items,t.value]:d.items.filter(x=>x!=t.value);d.err='';const v=t.value;$('plist').innerHTML=plist();$('next').disabled=!d.items.length;saveSession();[...$('plist').querySelectorAll('input')].find(x=>x.value==v)?.focus({preventScroll:true})}});
 /* tone: one short sound for new work, repeated while a priority popup is open */

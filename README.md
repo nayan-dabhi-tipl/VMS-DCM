@@ -10,7 +10,7 @@ GitHub Pages par chalta hai. Local me: VS Code me folder kholo, **Live Server** 
 
 Database bilkul khali shuru hota hai. Koi sample data nahi, koi "load list" button nahi. Sab Admin haath se dalta hai:
 
-1. **Setup:** pehle Units, fir Parking (har parking ke units tick karo; ek unit kai parking me ho sakta hai), fir Gates. Rules me batao ki Guard, GPS aur Safety ke liye photo zaroori hai ya nahi.
+1. **Setup** (4 tab): pehle **Parking** (sirf naam), fir **Units** (naam aur uski parking), fir **Gates** (naam aur uska unit). Ek unit ek hi parking ka hota hai; ek parking me kai units ho sakte hain. Unit ki parking baad me Units ki table se badal sakte ho. **Rules** me batao ki Guard, GPS aur Safety ke liye photo zaroori hai ya nahi.
 2. **Products:** ek ek karke add karo, har product ke saath gate aur type (Outward / Inward).
 3. **Users:** naam, User ID, role, temporary password. Guard, GPS, Safety ko parking do. Call to Gate ko gate do. Har naya user pehli baar me apna password badlega.
 
@@ -35,4 +35,4 @@ Guard entry karta hai (Type, Unit, Product, Truck, Photo, Review). Unit me sirf 
 | `js/app.js` | Saari screens aur kaam |
 | `supabase/migrations/` | Database (tables, security rules, truck functions) |
 | `supabase/functions/` | User banana / reset aur password change (server par) |
-| `tests/` | Nakli Supabase ke saath local test: `node tests/run.mjs` (Node 22 aur Google Chrome chahiye) |
+| `tests/` | Nakli Supabase ke saath local test: `node tests/run.mjs` (flow, setup aur layout ek saath chalte hain; Node 22 aur Google Chrome chahiye) |
