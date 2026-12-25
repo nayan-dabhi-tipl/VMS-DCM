@@ -47,7 +47,7 @@ function cond(expr){const i=expr.indexOf('.'),j=expr.indexOf('.',i+1);const col=
  return r=>op=='is'?(val=='null'?r[col]==null:r[col]==val):op=='gte'?r[col]>=val:op=='lt'?r[col]<val:op=='eq'?String(r[col])==val:op=='ilike'?like(r[col],val):false}
 class Q{
  constructor(table){this.table=table;this.f=[];this.op='select';this.cols='*'}
- select(c){if(this.op=='select')this.cols=c||'*';else this.ret=c;return this}
+ select(c,o={}){if(this.op=='select'){this.cols=c||'*';this.head=o.head}else this.ret=c;return this}
  eq(c,v){this.f.push(r=>String(r[c])==String(v));return this}
  lt(c,v){this.f.push(r=>r[c]!=null&&r[c]<v);return this}
  gte(c,v){this.f.push(r=>r[c]!=null&&r[c]>=v);return this}
@@ -88,6 +88,7 @@ class Q{
   rows=rows.map(r=>{const o={};const cols=this.cols.replace(/,?\w+\([^)]*\)/,'').split(',').map(s=>s.trim()).filter(Boolean);
    for(const c of cols)if(c=='*')Object.assign(o,r);else o[c]=r[c];
    if(emb)o[emb[1]]=db[emb[1]].filter(x=>x.truck_id==r.id).map(x=>Object.fromEntries(emb[2].split(',').map(k=>[k,x[k]])));return o});
+  if(this.head)return{data:null,count:rows.length,error:null};
   if(this.one)return{data:rows[0]||null,error:null};
   return{data:rows,error:null}}}
 

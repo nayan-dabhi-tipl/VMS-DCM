@@ -217,15 +217,15 @@ async function act(b,work){
 const today=ms=>ms&&new Date(ms).toDateString()==new Date().toDateString();
 const bars=(title,rows)=>{const m=Math.max(1,...rows.map(r=>r[1]));return`<section class="card"><h2 class="sec" style="margin:0">${title}</h2><div>${rows.map(([l,n])=>`<div class="bar"><span>${E(l)}</span><i><b style="width:${n/m*100}%"></b></i><strong>${n}</strong></div>`).join('')||'No data yet.'}</div></section>`};
 function home(){
- const u=me(),T=scope(),r=u.role,open=T.filter(t=>!t.closed),wait=open.filter(t=>!t.called),n=(l,f)=>l.filter(f).length,ready=n(wait,isReady),hold=n(wait,isHeld),called=n(open,t=>t.called),doneToday=n(T,t=>today(t.closed)),out=wait.filter(t=>t.dir=='out');
- const tiles={guard:[['At parking now',wait.length,'mine'],['Called by gate',called,'calls',1],['Entered today',n(T,t=>today(t.t)),'mine'],['Completed today',doneToday,'mine']],
+ const u=me(),T=scope(),r=u.role,open=T.filter(t=>!t.closed),wait=open.filter(t=>!t.called),n=(l,f)=>l.filter(f).length,ready=n(wait,isReady),hold=n(wait,isHeld),called=n(open,t=>t.called),doneToday=n(T,t=>today(t.closed)),doneAll=S.oldDone+doneToday,out=wait.filter(t=>t.dir=='out');
+ const tiles={guard:[['At parking now',wait.length,'mine'],['Called by gate',called,'calls',1],['Entered today',n(T,t=>today(t.t)),'mine'],['Completed today',doneToday,'mine'],['Completed, all days',doneAll,'mine']],
  gps:[['To do',n(out,t=>t.gps=='pending'),'todo'],['Marked Yes',n(out,t=>t.gps=='yes'),'done'],['Marked No',n(out,t=>t.gps=='no'),'done',1]],
  safety:[['To check',n(wait,t=>t.safety=='pending'),'todo'],['With QAD',n(wait,t=>t.qad=='sent'),'todo'],['Safety OK',n(wait,t=>t.safety=='ok'),'done'],['Rejected',n(wait,t=>t.safety=='no'),'done',1]],
  qad:[['To do',queue('qad','todo').length,'todo'],['Done',queue('qad','done').length,'done']],
- sales:[['To verify',n(out,t=>t.sales=='pending'),'todo'],['On hold',hold,'all',1],['Ready',ready,'all'],['Called',called,'all'],['Completed today',doneToday,'all']],
- marketing:[['Not called yet',wait.length,'prio'],['Urgent',n(wait,t=>t.prio==2),'prio',1],['High',n(wait,t=>t.prio==1),'prio'],['Called',called,'all'],['Completed today',doneToday,'all']],
- gate:[['Ready trucks',queue('gate','ready').length,'ready'],['High and Urgent',n(queue('gate','ready'),t=>t.prio),'ready',1],['Called',queue('gate','called').length,'called'],['Completed today',doneToday,'closed']],
- admin:[['Not called yet',wait.length,'home'],['On hold',hold,'home',1],['Ready',ready,'home'],['Called',called,'home'],['Completed today',doneToday,'home']]}[r];
+ sales:[['To verify',n(out,t=>t.sales=='pending'),'todo'],['On hold',hold,'all',1],['Ready',ready,'all'],['Called',called,'all'],['Completed today',doneToday,'all'],['Completed, all days',doneAll,'all']],
+ marketing:[['Not called yet',wait.length,'prio'],['Urgent',n(wait,t=>t.prio==2),'prio',1],['High',n(wait,t=>t.prio==1),'prio'],['Called',called,'all'],['Completed today',doneToday,'all'],['Completed, all days',doneAll,'all']],
+ gate:[['Ready trucks',queue('gate','ready').length,'ready'],['High and Urgent',n(queue('gate','ready'),t=>t.prio),'ready',1],['Called',queue('gate','called').length,'called'],['Completed today',doneToday,'closed'],['Completed, all days',doneAll,'closed']],
+ admin:[['Not called yet',wait.length,'home'],['On hold',hold,'home',1],['Ready',ready,'home'],['Called',called,'home'],['Completed today',doneToday,'home'],['Completed, all days',doneAll,'home']]}[r];
  const main={guard:'calls',gps:'todo',safety:'todo',qad:'todo',sales:'todo',marketing:'prio',gate:'called'}[r],title={guard:'Trucks to send now',gate:'Trucks on the way to your gate',marketing:'Next in line'}[r]||'Work waiting for you';
  let h=`<header><h1>${E(u.name)}</h1><p>${E(ROLES[r])}${place(u)?', '+E(place(u)):''}</p></header><div class="stats">${tiles.map(([l,c,t,hot])=>`<button data-a="tab" data-id="${t}" class="${hot&&c?'hot':''}"><b>${c}</b>${l}</button>`).join('')}</div>`;
  if(r=='guard')h+=`<button class="btn pri big" data-a="tab" data-id="entry">New truck entry</button>`;

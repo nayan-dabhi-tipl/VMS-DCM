@@ -98,7 +98,7 @@ async function adminUsers(action,body){
    Loaded: every open truck and every truck closed today. Older closed trucks come only with "Load more" or a search.
    The database decides which trucks this user may see. */
 const TRUCK_COLS='id,truck_no,direction,unit_id,gate_id,parking_id,unit_name,gate_name,parking_name,driver_name,driver_mobile,gps,safety,sales,qad,priority,priority_by,entered_at,called_at,closed_at,truck_products(product_id,product_name)';
-const blankTrucks=()=>({ready:false,failed:false,trucks:[],old:new Map(),seen:{},more:true,moreN:0,at:0});
+const blankTrucks=()=>({ready:false,failed:false,trucks:[],old:new Map(),seen:{},more:true,moreN:0,oldDone:0,at:0});
 let S=blankTrucks();
 const clearTrucks=()=>{S=blankTrucks()};
 const ms=s=>s?Date.parse(s):0;
@@ -110,10 +110,12 @@ const toTruck=r=>{const m=r.driver_mobile||'',pr=(r.truck_products||[]).slice().
 const mergeTrucks=fresh=>{const ids=new Set(fresh.map(t=>t.id));S.trucks=fresh.concat([...S.old.values()].filter(t=>!ids.has(t.id)))};
 async function loadTrucks(){
  const day=dayStart(),gate=ME?.role=='gate',who=ME,st=S;
- const [r,s]=await Promise.all([sb.from('trucks').select(TRUCK_COLS).or(`closed_at.is.null,closed_at.gte."${day}"`).order('entered_at').limit(1000),
-  gate?sb.from('popup_seen').select('truck_id,priority'):Promise.resolve({data:[]})]);
+ const [r,s,c]=await Promise.all([sb.from('trucks').select(TRUCK_COLS).or(`closed_at.is.null,closed_at.gte."${day}"`).order('entered_at').limit(1000),
+  gate?sb.from('popup_seen').select('truck_id,priority'):Promise.resolve({data:[]}),
+  sb.from('trucks').select('id',{count:'exact',head:true}).not('closed_at','is',null).lt('closed_at',day)]);
  if(ME!==who||S!==st)return;
  const rows=must(r).map(toTruck),seen={};must(s).forEach(x=>seen[x.truck_id]=x.priority);
+ if(c.error)throw Error(OFFLINE);S.oldDone=c.count||0;   /* completed before today, counted by the database */
  /* a truck closed before today that was loaded today stays in the "old" list */
  rows.filter(t=>t.closed&&t.closed<Date.parse(day)).forEach(t=>S.old.set(t.id,t));
  S.seen=seen;S.ready=true;S.failed=false;S.at=Date.now();mergeTrucks(rows.filter(t=>!t.closed||t.closed>=Date.parse(day)))}
