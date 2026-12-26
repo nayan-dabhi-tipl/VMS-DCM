@@ -87,3 +87,5 @@ Steps:
 4. Truck flow for all roles on live data, with Realtime, popup and tone. (Built together with step 5 on branch `final`, waiting for the user's test on the real project.)
 5. Photos in Supabase Storage. (Branch `final`.)
 6. Full test with one user per role, outward and inward, on phone and desktop. Also test that a role cannot do another role's work. Then update `README.md`.
+
+The app is always light (navy, white, grey), also on a device in dark mode: do not add a dark theme. When a file in css/ or js/ changes, raise the number after ?v= in index.html, so that phones do not keep the old file.

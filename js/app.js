@@ -293,16 +293,20 @@ function home(){
 let AUTH={ready:false,down:false,note:''};   /* note: message shown on the sign-in screen */
 const pwField=(id,l,ac)=>`<label><span class="lab">${l}</span><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false" required></label>`;
 const showBtn='<button type="button" class="plain" data-a="showpw" aria-pressed="false">Show password</button>';
-const loginView=()=>`<div class="login"><div><h1>Vehicle Management System</h1><p>DCM Shree Ram. Sign in with your User ID or email.</p><form id="loginForm" class="pwform" novalidate><label><span class="lab">User ID or email</span><input id="lid" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>${pwField('lpw','Password','current-password')}${showBtn}<p class="err" role="alert">${E(AUTH.note)}</p><button class="btn pri" type="submit">Sign in</button></form></div></div>`;
+/* the page before the app: a navy panel with the name of the system, and the form beside it (above it on a phone) */
+const YARD='<svg class="yard" viewBox="0 0 600 270" aria-hidden="true"><path class="ln" d="M2 4v146M66 4v146M130 4v146M194 4v146M258 4v146M322 4v146M386 4v146"/><path class="tr" d="M18 22h32v22h-32zM18 50h32v84h-32zM146 22h32v22h-32zM146 50h32v84h-32zM210 22h32v22h-32zM210 50h32v84h-32zM338 22h32v22h-32zM338 50h32v84h-32z"/><path class="rt" d="M98 150v32q0 28 28 28h424"/><path class="go" d="M340 192h88v36h-88zM434 192h24v36h-24z"/><path class="gt" d="M520 4v164M520 252v14"/><path class="un" d="M548 4h50v262h-50v-34h20v-44h-20z"/></svg>';
+const gateway=x=>`<div class="login"><section class="lside"><div class="lname"><strong>Vehicle Management System</strong><span>DCM Shree Ram</span></div>${YARD}<p>From parking to unit gate, every truck in one place.</p></section><div class="lform"><div>${x}</div></div></div>`;
+const pwOne=(id,l,ac)=>`<div class="pwbox"><label for="${id}"><span class="lab">${l}</span></label><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false" required><button type="button" class="plain" data-a="showpw" data-short="1" aria-pressed="false" aria-label="Show password">Show</button></div>`;
+const loginView=()=>gateway(`<h1>Sign in</h1><p>Use the User ID and password given by your administrator.</p><form id="loginForm" class="pwform" novalidate><label><span class="lab">User ID or email</span><input id="lid" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>${pwOne('lpw','Password','current-password')}<p class="err" role="alert">${E(AUTH.note)}</p><button class="btn pri" type="submit">Sign in</button></form>`);
 function pwView(first){
  const f=`<form id="pwForm" class="pwform" novalidate>${first?'':pwField('pcur','Current password','current-password')}${pwField('pnew','New password','new-password')}${pwField('pnew2','New password again','new-password')}${showBtn}<p class="err" role="alert"></p><div class="acts">${first?'<button class="btn" type="button" data-a="logout">Sign out</button>':'<button class="btn" type="button" data-a="tab" data-id="home">Cancel</button>'}<button class="btn pri" type="submit">Save new password</button></div></form>`;
- return first?`<div class="login"><div><h1>Set a new password</h1><p>Hi ${E(ME.name)}. Choose your own password before you start. Use at least 8 characters, different from the password you were given.</p>${f}</div></div>`
+ return first?gateway(`<h1>Set a new password</h1><p>Hi ${E(ME.name)}. Choose your own password before you start. Use at least 8 characters, different from the password you were given.</p>${f}`)
  :`<header><h1>Change password</h1><p>Use at least 8 characters. After the change, your other devices are signed out.</p></header><section class="card" style="max-width:460px">${f}</section>`}
 const shut=()=>{if($('dlg').open)$('dlg').close()};
 
 function draw(keep){
  saveSession();
- if(!AUTH.ready){$('view').innerHTML=`<div class="login"><div><h1>Vehicle Management System</h1><p>${AUTH.down?'Cannot connect. Check the internet and try again.':'Loading...'}</p>${AUTH.down?'<button class="btn pri" data-a="retry">Try again</button>':''}</div></div>`;return}
+ if(!AUTH.ready){$('view').innerHTML=gateway(`<h1>${AUTH.down?'No connection':'Please wait'}</h1><p>${AUTH.down?'Cannot connect. Check the internet and try again.':'Loading...'}</p>${AUTH.down?'<button class="btn pri" data-a="retry">Try again</button>':''}`);return}
  if(!ME){shut();$('view').innerHTML=loginView();return}
  if(ME.must_change_password){shut();$('view').innerHTML=pwView(true);return}
  if(!STARTED){STARTED=true;refresh({setup:true});goLive()}
