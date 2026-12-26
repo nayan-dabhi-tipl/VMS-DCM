@@ -32,7 +32,7 @@ function seed(){
  {const n=++seq;trucks.push({id:n,truck_no:'GJ01 ZZ 9876',truck_key:'GJ01ZZ9876',direction:'in',unit_id:U1,gate_id:G1,parking_id:P1,unit_name:'Unit-01',gate_name:'MG-1',parking_name:'Birla Parking',driver_name:'Ramesh Old',driver_mobile:'9000000001',gps:null,safety:'ok',sales:null,qad:null,priority:0,priority_by:null,entered_at:ago(10),called_at:ago(10),closed_at:ago(9.9)})}
  return{rev:0,seq,users,profiles,parkings:[{id:P1,name:'Birla Parking'},{id:P2,name:'Kota'},{id:P3,name:'Empty yard'}],units:[{id:U1,name:'Unit-01'},{id:U3,name:'Unit-03'},{id:U4,name:'Unit-4'}],
   parking_units:[{parking_id:P1,unit_id:U1},{parking_id:P1,unit_id:U3},{parking_id:P2,unit_id:U4}],gates:[{id:G1,unit_id:U1,name:'MG-1'},{id:G2,unit_id:U1,name:'MG-2'},{id:G3,unit_id:U4,name:'Unit-4 gate'}],
-  products,settings:{id:1,need_guard_photo:true,need_gps_photo:false,need_safety_photo:false,tone:true},trucks,truck_products,truck_photos:[],truck_log:[],popup_seen:[],objects:[]}}
+  products,customers:[{id:id(),name:'Agro Chem'},{id:id(),name:'M&M Traders'},{id:id(),name:'Shakti Dyes'}],customer_priorities:[],settings:{id:1,need_customer:false,need_guard_photo:true,need_gps_photo:false,need_safety_photo:false,tone:true},trucks,truck_products,truck_photos:[],truck_log:[],popup_seen:[],objects:[]}}
 
 /* ---------- files to upload ---------- */
 const PNG=path.join(TMP,'letter.png'),BIGPDF=path.join(TMP,'big.pdf'),PDF=path.join(TMP,'small.pdf');

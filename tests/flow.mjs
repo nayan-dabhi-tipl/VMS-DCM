@@ -29,6 +29,8 @@ run(async()=>{
  ok('product of another gate is closed after one is chosen',await until(guard,`T.qa('#plist label').find(l=>l.textContent.includes('Chlorine')).querySelector('input').disabled`));
  ok('product is sent by id',await ev(guard,`U.draft.items.length==1&&/^[0-9a-f-]{36}$/.test(U.draft.items[0])`));
  await ev(guard,`T.click('#next')`);
+ ok('outward: Customer step after Product, can be left empty',await until(guard,`T.q('.steps [aria-current] span').textContent=='Customer'&&!document.getElementById('next').disabled`));
+ await ev(guard,`T.click('#next')`);
  await ev(guard,`T.type('no','gj16 ab 1234');T.type('driver','Raju');T.type('phone','98765 43210')`);
  /* another user changes data while the guard types: the typed text must stay */
  await ev(guard,`document.getElementById('driver').focus();document.getElementById('driver').setSelectionRange(2,2)`);
@@ -61,7 +63,7 @@ run(async()=>{
  ok('truck saved with ids and names (unit, gate, product)',await ev(guard,`(()=>{const d=T.db(),t=d.trucks.find(t=>t.id==${T1});return t.gate_name=='MG-1'&&t.unit_name=='Unit-01'&&d.truck_products.some(p=>p.truck_id==t.id&&p.product_name=='Flakes'&&p.product_id)})()`));
  ok('no truck data written to localStorage by the app',await ev(guard,`Object.keys(localStorage).every(k=>k=='fakedb')`),await ev(guard,`Object.keys(localStorage).join()`));
  /* same truck again */
- await ev(guard,`T.click('[data-a=dir][data-id=out]')`);await ev(guard,`T.qa('.opt[data-a=unit]')[0].click()`);await ev(guard,`T.qa('#plist input')[0].click()`);await ev(guard,`T.click('#next')`);
+ await ev(guard,`T.click('[data-a=dir][data-id=out]')`);await ev(guard,`T.qa('.opt[data-a=unit]')[0].click()`);await ev(guard,`T.qa('#plist input')[0].click()`);await ev(guard,`T.click('#next')`);await ev(guard,`T.click('#next')`);
  await ev(guard,`T.type('no','GJ16AB1234');T.type('driver','X');T.type('phone','9876543210');T.click('#next')`);
  ok('same truck number cannot get a second open entry',await until(guard,`T.q('.stepb .err')?.textContent=='This truck already has an open entry.'`));
 
@@ -177,7 +179,7 @@ run(async()=>{
   await send('Page.navigate',{url:LB+'/__test.html'},lan.s);await until(lan,`document.readyState=='complete'&&typeof sb!='undefined'`);await ev(lan,HELP);
   ok('http LAN page: not a secure context, crypto.randomUUID missing',await ev(lan,`!isSecureContext&&typeof crypto.randomUUID!='function'`));
   ok('http LAN page: guard is signed in and the app loads',await until(lan,`!!document.querySelector('nav')&&S.ready&&D.ready`));
-  await ev(lan,`T.nav('entry')`);await ev(lan,`T.click('[data-a=dir][data-id=out]')`);await ev(lan,`T.qa('.opt[data-a=unit]')[0].click()`);await ev(lan,`T.qa('#plist input')[0].click()`);await ev(lan,`T.click('#next')`);
+  await ev(lan,`T.nav('entry')`);await ev(lan,`T.click('[data-a=dir][data-id=out]')`);await ev(lan,`T.qa('.opt[data-a=unit]')[0].click()`);await ev(lan,`T.qa('#plist input')[0].click()`);await ev(lan,`T.click('#next')`);await ev(lan,`T.click('#next')`);
   await ev(lan,`T.type('no','KA01 HT 4321');T.type('driver','Lan');T.type('phone','9988776655');T.click('#next')`);
   await upload(lan,'#cam-draft',PNG);await until(lan,`(PICS.draft||[]).length==1`);await ev(lan,`T.click('#next')`);await ev(lan,`T.click('[data-a=saveEntry]')`);
   ok('http LAN page: photo uploads with a random name and the entry is saved',await until(lan,`T.toast().includes('KA01 HT 4321 saved')&&T.db().truck_photos.some(p=>new RegExp('^'+ME.id+'/[0-9a-f]{32}\\.jpg$').test(p.path))`),await ev(lan,`T.toast()+' | '+(T.q('.stepb .err')?.textContent||'')+' | '+JSON.stringify(T.db().objects)`));}

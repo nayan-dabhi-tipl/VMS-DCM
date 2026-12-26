@@ -107,6 +107,8 @@ th{color:var(--mute);font-weight:600;font-size:14px;background:var(--soft);paddi
 tbody tr:last-child td{border-bottom:0}
 td .btn,td select{min-height:44px;height:44px;font-size:15px}td .btn{flex:none;padding:0 14px;white-space:nowrap}td select{max-width:260px}
 td .acts{flex-wrap:nowrap;justify-content:flex-end;margin:0}
+.nw{white-space:nowrap}.nw select{min-width:124px}
+.fields:has(#rcust){grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr))}
 .do{text-align:right;width:1%;white-space:nowrap}.you,.nou{color:var(--mute);font-size:14px}
 select.due{border-color:var(--wait);background:var(--waitb);color:var(--wait);font-weight:600}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px;display:grid;gap:16px}
@@ -167,6 +169,8 @@ form .err:empty{display:none}
 @container app (max-width:480px){
 .filters input{flex-basis:100%}
 .steps button{min-height:56px;padding:8px 2px}
+.steps li:has([aria-current]){flex:0 0 auto}.steps [aria-current]{padding:8px 6px}
+nav button{flex:1 1 auto}
 .steps button:not([aria-current]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .foot .btn{flex:1 1 0}
 .me button{font-size:12px}.me button+button{margin-left:10px}}

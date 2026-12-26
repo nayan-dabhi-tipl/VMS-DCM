@@ -3,7 +3,7 @@
 const SESSION_KEY='vms-session-v1';
 try{localStorage.removeItem('vms-data-v1')}catch(e){}   /* trucks of the old test version, no longer used */
 
-const blankDraft=()=>({dir:'',unit:'',items:[],no:'',driver:'',phone:'',err:''});
+const blankDraft=()=>({dir:'',unit:'',items:[],customer:'',no:'',driver:'',phone:'',err:''});
 let U={tab:'home',q:'',f:'all',draft:blankDraft()};   /* this tab only */
 function saveSession(){try{sessionStorage.setItem(SESSION_KEY,JSON.stringify({...U,busy:undefined}))}catch(e){}}
 try{U=Object.assign(U,JSON.parse(sessionStorage.getItem(SESSION_KEY)))}catch(e){}
@@ -54,30 +54,39 @@ const offline=e=>!e?.code&&/fetch|network|load failed|timed? ?out/i.test(e?.mess
 /* Database error to a short message. used: message for a row that is still in use. */
 function dbError(e,used){const c=e?.code||'';
  return Error(c=='P0001'?e.message:c=='23505'?'This name already exists.':c=='23503'?(used||'Cannot delete. It is still in use.'):c=='23514'?'Enter a valid name.'
-  :c=='PGRST301'||c=='PGRST303'?'Please sign in again.':c=='42501'||c.startsWith('PGRST3')?'Only the admin can do this.':offline(e)?OFFLINE:'Something went wrong. Try again.')}
+  :c=='PGRST301'||c=='PGRST303'?'Please sign in again.':c=='42501'||c.startsWith('PGRST3')?'You are not allowed to do this.':offline(e)?OFFLINE:'Something went wrong. Try again.')}
 const must=r=>{if(r.error)throw dbError(r.error);return r.data};
 /* Truck actions: the message of the database function (code P0001) is shown as it is. */
 async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args);
  if(error)throw Error(error.code=='P0001'?error.message:error.code=='PGRST301'||error.code=='PGRST303'?'Please sign in again.':offline(error)?OFFLINE:'Something went wrong. Try again.');
  return data}
 
-/* ---------- Setup data: parking and its units, units, gates, products, rules, users ----------
+/* ---------- Setup data: parking and its units, units, gates, products, customers, priority rules, rules, users ----------
    If any of it cannot load (the units of a parking too), nothing is shown and the screen says so. */
-const NEED_COL={guard:'need_guard_photo',gps:'need_gps_photo',safety:'need_safety_photo',tone:'tone'};
-const blankSetup=()=>({ready:false,loading:false,failed:false,parkings:[],parkingUnits:[],units:[],gates:[],products:[],users:[],need:{guard:true,gps:false,safety:false,tone:true}});
+const NEED_COL={guard:'need_guard_photo',gps:'need_gps_photo',safety:'need_safety_photo',customer:'need_customer',tone:'tone'};
+const blankSetup=()=>({ready:false,loading:false,failed:false,parkings:[],parkingUnits:[],units:[],gates:[],products:[],customers:[],prioRules:[],users:[],need:{guard:true,gps:false,safety:false,customer:false,tone:true}});
 let D=blankSetup();
 const clearSetup=()=>{D=blankSetup()};
+/* Supabase returns at most 1000 rows at a time, so a long list is read page by page. order: columns that are unique together. */
+async function allRows(table,cols,order){
+ const rows=[];
+ for(;;){let q=sb.from(table).select(cols,{count:'exact'});for(const c of order)q=q.order(c);
+  const r=await q.range(rows.length,rows.length+999);if(r.error)return r;
+  rows.push(...r.data);if(!r.data.length||rows.length>=(r.count||0))return{data:rows,error:null}}}
 async function loadSetup(){
- const q=(t,c)=>sb.from(t).select(c),admin=ME?.role=='admin',who=ME;
+ const q=(t,c)=>sb.from(t).select(c),admin=ME?.role=='admin',who=ME,no=Promise.resolve({data:[]});
+ const rules=['guard','marketing'].includes(ME?.role);   /* only these screens need the priority rules; the admin needs the customers too */
  const r=await Promise.all([q('parkings','id,name'),q('units','id,name'),q('gates','id,unit_id,name'),q('products','id,gate_id,direction,name'),
-  q('parking_units','parking_id,unit_id'),q('settings','need_guard_photo,need_gps_photo,need_safety_photo,tone').maybeSingle(),
-  admin?q('profiles','id,user_id,name,role,parking_id,gate_id,active,must_change_password'):Promise.resolve({data:[]})]);
+  q('parking_units','parking_id,unit_id'),q('settings','need_guard_photo,need_gps_photo,need_safety_photo,need_customer,tone').maybeSingle(),
+  admin?q('profiles','id,user_id,name,role,parking_id,gate_id,active,must_change_password'):no,
+  rules||admin?allRows('customers','id,name',['id']):no,rules?allRows('customer_priorities','customer_id,product_id,priority',['customer_id','product_id']):no]);
  if(ME!==who)return;   /* signed out or another user meanwhile */
- const [p,u,g,pr,pu,s,us]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
+ const [p,u,g,pr,pu,s,us,cu,cp]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
  const gates=g.map(x=>({id:x.id,unit:x.unit_id,name:x.name})).sort(by),gate=id=>gates.find(x=>x.id==id);
  Object.assign(D,{ready:true,failed:false,parkings:p.sort(by),parkingUnits:pu.map(x=>({parking:x.parking_id,unit:x.unit_id})),units:u.sort(by),gates,
   products:pr.map(x=>({id:x.id,name:x.name,dir:x.direction,gateId:x.gate_id,gate:gate(x.gate_id)?.name||'',unit:gate(x.gate_id)?.unit||''})).sort(by),
-  users:us.sort(by),need:s?{guard:s.need_guard_photo,gps:s.need_gps_photo,safety:s.need_safety_photo,tone:s.tone}:D.need})}
+  customers:cu.sort(by),prioRules:cp.map(x=>({customer:x.customer_id,product:x.product_id,prio:x.priority})),
+  users:us.sort(by),need:s?{guard:s.need_guard_photo,gps:s.need_gps_photo,safety:s.need_safety_photo,customer:s.need_customer,tone:s.tone}:D.need})}
 async function dbAdd(table,row){must(await sb.from(table).insert(row))}
 async function dbDelete(table,id,used){const r=await sb.from(table).delete().eq('id',id);if(r.error)throw dbError(r.error,used)}
 /* The parking of a unit. One unit has one parking (unique unit_id), so this adds it or moves it. */
@@ -87,6 +96,10 @@ async function dbUnitParking(unit_id,parking_id){must(await sb.from('parking_uni
 async function dbAddUnit(name,parking_id){
  const u=must(await sb.from('units').insert({name}).select('id').single());
  try{await dbUnitParking(u.id,parking_id)}catch(e){throw Object.assign(Error(`${name} is added, but its parking was not saved (${e.message}) Select the parking in the table below.`),{saved:true})}}
+/* Priority of a customer and product together: 1 High, 2 Urgent. No row means Normal. */
+async function dbPrioRule(customer_id,product_id,priority){const r=await sb.from('customer_priorities').upsert({customer_id,product_id,priority},{onConflict:'customer_id,product_id'});
+ if(r.error)throw dbError(r.error,'This customer or product was deleted. Select again.')}
+async function dbDeletePrioRule(customer_id,product_id){must(await sb.from('customer_priorities').delete().eq('customer_id',customer_id).eq('product_id',product_id))}
 async function dbSetting(k,v){must(await sb.from('settings').update({[NEED_COL[k]]:v}).eq('id',1))}
 /* Server function for users: create, reset, set_active. The password goes only in this request. */
 async function adminUsers(action,body){
@@ -96,7 +109,7 @@ async function adminUsers(action,body){
 /* ---------- Trucks ----------
    Loaded: every open truck and every truck closed today. Older closed trucks come only with "Load more" or a search.
    The database decides which trucks this user may see. */
-const TRUCK_COLS='id,truck_no,direction,unit_id,gate_id,parking_id,unit_name,gate_name,parking_name,driver_name,driver_mobile,gps,safety,sales,qad,priority,priority_by,entered_at,called_at,closed_at,truck_products(product_id,product_name)';
+const TRUCK_COLS='id,truck_no,direction,unit_id,gate_id,parking_id,unit_name,gate_name,parking_name,customer_name,driver_name,driver_mobile,gps,safety,sales,qad,priority,priority_by,entered_at,called_at,closed_at,truck_products(product_id,product_name)';
 const blankTrucks=()=>({ready:false,failed:false,trucks:[],old:new Map(),seen:{},more:true,moreN:0,oldDone:0,at:0});
 let S=blankTrucks();
 const clearTrucks=()=>{S=blankTrucks()};
@@ -104,7 +117,7 @@ const ms=s=>s?Date.parse(s):0;
 const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.toISOString()};
 const toTruck=r=>{const m=r.driver_mobile||'',pr=(r.truck_products||[]).slice().sort((a,b)=>a.product_name.localeCompare(b.product_name));
  return{id:r.id,no:r.truck_no,dir:r.direction,unit:r.unit_id,unitName:r.unit_name,gateId:r.gate_id,gate:r.gate_name,parkingId:r.parking_id,parking:r.parking_name,
-  items:pr.map(p=>p.product_name),itemIds:pr.map(p=>p.product_id),driver:r.driver_name,phone:m.slice(0,5)+' '+m.slice(5),t:ms(r.entered_at),
+  items:pr.map(p=>p.product_name),itemIds:pr.map(p=>p.product_id),customer:r.customer_name||'',driver:r.driver_name,phone:m.slice(0,5)+' '+m.slice(5),t:ms(r.entered_at),
   gps:r.gps,safety:r.safety,sales:r.sales,qad:r.qad,prio:r.priority,prioBy:r.priority_by||'',called:ms(r.called_at),closed:ms(r.closed_at)}};
 const mergeTrucks=fresh=>{const ids=new Set(fresh.map(t=>t.id));S.trucks=fresh.concat([...S.old.values()].filter(t=>!ids.has(t.id)))};
 async function loadTrucks(){
@@ -123,11 +136,13 @@ async function loadMore(){
  const st=S,r=must(await sb.from('trucks').select(TRUCK_COLS).not('closed_at','is',null).lt('closed_at',dayStart()).order('closed_at',{ascending:false}).range(S.moreN,S.moreN+49));
  if(S!==st)return 0;
  r.map(toTruck).forEach(t=>S.old.set(t.id,t));S.moreN+=r.length;if(r.length<50)S.more=false;mergeTrucks(S.trucks.filter(t=>!S.old.has(t.id)));return r.length}
-/* Search older closed trucks by truck number, driver, gate or unit. */
+/* Search older closed trucks by truck number, customer, driver, gate or unit. */
 async function searchOld(q){
+ const name=q.trim().replace(/[^\p{L}\p{N} .-]/gu,'_');   /* in a customer name a sign like & matches any one character */
  q=q.replace(/[^A-Za-z0-9 .-]/g,' ').replace(/\s+/g,' ').trim();const k=q.toUpperCase().replace(/[^A-Z0-9]/g,'');
- if(q.length<3)return 0;
- const f=[`driver_name.ilike."*${q}*"`,`gate_name.ilike."*${q}*"`,`unit_name.ilike."*${q}*"`];if(k.length>=3)f.unshift(`truck_key.ilike."*${k}*"`);
+ const f=[];if(name.length>=3&&/[\p{L}\p{N}]/u.test(name))f.push(`customer_name.ilike."*${name}*"`);
+ if(q.length>=3)f.push(`driver_name.ilike."*${q}*"`,`gate_name.ilike."*${q}*"`,`unit_name.ilike."*${q}*"`);if(!f.length)return 0;
+ if(k.length>=3)f.unshift(`truck_key.ilike."*${k}*"`);
  const st=S,r=must(await sb.from('trucks').select(TRUCK_COLS).not('closed_at','is',null).lt('closed_at',dayStart()).or(f.join(',')).order('closed_at',{ascending:false}).limit(50));
  if(S!==st)return 0;
  r.map(toTruck).forEach(t=>S.old.set(t.id,t));mergeTrucks(S.trucks.filter(t=>!S.old.has(t.id)));return r.length}
@@ -162,6 +177,6 @@ async function startLive(onChange,onStatus){
  try{await sb.realtime.setAuth(session.access_token)}catch(e){}
  if(LIVE||!ME)return;   /* started twice, or signed out meanwhile */
  const ch=LIVE=sb.channel('vms-live');
- for(const table of ['trucks','popup_seen','settings','parkings','parking_units','units','gates','products'])ch.on('postgres_changes',{event:'*',schema:'public',table},()=>{if(ch===LIVE)onChange(table)});
+ for(const table of ['trucks','popup_seen','settings','parkings','parking_units','units','gates','products','customers','customer_priorities'])ch.on('postgres_changes',{event:'*',schema:'public',table},()=>{if(ch===LIVE)onChange(table)});
  ch.subscribe(s=>onStatus(s,ch))}
 function stopLive(){if(LIVE){sb.removeChannel(LIVE).catch(()=>{});LIVE=null}}

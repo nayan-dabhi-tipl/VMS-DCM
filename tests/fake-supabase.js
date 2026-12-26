@@ -42,18 +42,18 @@ function visible(db,table){
 
 /* ---------- query builder (only what the app uses) ---------- */
 const splitTop=s=>{const out=[];let cur='',q=false,d=0;for(const c of s){if(c=='"')q=!q;if(!q&&c=='(')d++;if(!q&&c==')')d--;if(c==','&&!q&&!d){out.push(cur);cur=''}else cur+=c}if(cur)out.push(cur);return out};
-const like=(v,pat)=>new RegExp('^'+pat.replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/%/g,'.*')+'$','i').test(v??'');
+const like=(v,pat)=>new RegExp('^'+pat.replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/%/g,'.*').replace(/_/g,'.')+'$','i').test(v??'');
 function cond(expr){const i=expr.indexOf('.'),j=expr.indexOf('.',i+1);const col=expr.slice(0,i),op=expr.slice(i+1,j);let val=expr.slice(j+1);if(val.startsWith('"'))val=val.slice(1,-1);
  return r=>op=='is'?(val=='null'?r[col]==null:r[col]==val):op=='gte'?r[col]>=val:op=='lt'?r[col]<val:op=='eq'?String(r[col])==val:op=='ilike'?like(r[col],val):false}
 class Q{
  constructor(table){this.table=table;this.f=[];this.op='select';this.cols='*'}
- select(c,o={}){if(this.op=='select'){this.cols=c||'*';this.head=o.head}else this.ret=c;return this}
+ select(c,o={}){if(this.op=='select'){this.cols=c||'*';this.head=o.head;this.count=o.count}else this.ret=c;return this}
  eq(c,v){this.f.push(r=>String(r[c])==String(v));return this}
  lt(c,v){this.f.push(r=>r[c]!=null&&r[c]<v);return this}
  gte(c,v){this.f.push(r=>r[c]!=null&&r[c]>=v);return this}
  not(c,op,v){this.f.push(r=>!(op=='is'&&v===null?r[c]==null:false));return this}
  or(s){const cs=splitTop(s).map(cond);this.f.push(r=>cs.some(c=>c(r)));return this}
- order(c,o={}){this.ord=[c,o.ascending!==false];return this}
+ order(c,o={}){(this.ord=this.ord||[]).push([c,o.ascending!==false]);return this}
  limit(n){this.lim=n;return this}
  range(a,b){this.rng=[a,b];return this}
  maybeSingle(){this.one=true;return this}
@@ -69,7 +69,17 @@ class Q{
   if(this.op!='select'){
    const p=prof(db);
    if(T=='settings'){if(p?.role!='admin')return{data:null,error:err('permission denied','42501')};Object.assign(db.settings,this.vals);save(db,[T]);return{data:null,error:null}}
-   if(p?.role!='admin'||!['parkings','units','gates','products','parking_units'].includes(T))return{data:null,error:err('new row violates row-level security policy','42501')};
+   /* customers: only the admin adds and deletes. customer_priorities: only Marketing. */
+   if(T=='customer_priorities'){if(p?.role!='marketing')return{data:null,error:err('new row violates row-level security policy','42501')};
+    if(stats.failWrite==T)return{data:null,error:{message:'boom',code:'XX000'}};
+    if(this.op=='delete')db[T]=db[T].filter(r=>!this.f.every(f=>f(r)));
+    else if(this.op=='upsert'&&this.conflict=='customer_id,product_id')for(const r of this.rows){
+     if(!db.customers.some(y=>y.id==r.customer_id)||!db.products.some(y=>y.id==r.product_id))return{data:null,error:err('foreign key','23503')};
+     if(![1,2].includes(r.priority))return{data:null,error:err('check','23514')};
+     const x=db[T].find(y=>y.customer_id==r.customer_id&&y.product_id==r.product_id);if(x)x.priority=r.priority;else db[T].push({...r})}
+    else return{data:null,error:err('permission denied for table '+T,'42501')};
+    save(db,[T]);return{data:null,error:null}}
+   if(p?.role!='admin'||!['customers','parkings','units','gates','products','parking_units'].includes(T))return{data:null,error:err('new row violates row-level security policy','42501')};
    if(stats.failWrite==T)return{data:null,error:{message:'boom',code:'XX000'}};
    /* only parking_units may be updated: grant update (parking_id, unit_id) and policy admin_edit */
    if(this.op=='upsert'){if(T!='parking_units'||this.conflict!='unit_id')return{data:null,error:err('permission denied for table '+T,'42501')};
@@ -88,17 +98,21 @@ class Q{
     /* on delete cascade: the units of a deleted parking, the parkings of a deleted unit */
     const ids=gone.map(g=>g.id),col=T=='parkings'?'parking_id':T=='units'?'unit_id':null;
     if(col)db.parking_units=db.parking_units.filter(x=>!ids.includes(x[col]));
-    save(db,col?[T,'parking_units']:[T]);return{data:null,error:null}}}
+    /* the rules of a deleted customer or product go too; a truck keeps the customer name */
+    const rc=T=='customers'?'customer_id':T=='products'?'product_id':null;if(rc)db.customer_priorities=db.customer_priorities.filter(x=>!ids.includes(x[rc]));
+    if(T=='customers')db.trucks.forEach(t=>{if(ids.includes(t.customer_id))t.customer_id=null});
+    save(db,[T,...(col?['parking_units']:[]),...(rc?['customer_priorities']:[])]);return{data:null,error:null}}}
   let rows=visible(db,T).filter(r=>this.f.every(f=>f(r)));
-  if(this.ord){const [c,asc]=this.ord;rows=rows.slice().sort((a,b)=>(a[c]>b[c]?1:a[c]<b[c]?-1:0)*(asc?1:-1))}
-  if(this.rng)rows=rows.slice(this.rng[0],this.rng[1]+1);if(this.lim)rows=rows.slice(0,this.lim);
+  const total=rows.length;
+  if(this.ord)rows=rows.slice().sort((a,b)=>{for(const [c,asc] of this.ord){const n=(a[c]>b[c]?1:a[c]<b[c]?-1:0)*(asc?1:-1);if(n)return n}return 0});
+  if(this.rng)rows=rows.slice(this.rng[0],this.rng[1]+1);if(this.lim)rows=rows.slice(0,this.lim);rows=rows.slice(0,1000);   /* Supabase: 1000 rows at most */
   const emb=/(\w+)\(([^)]*)\)/.exec(this.cols);
   rows=rows.map(r=>{const o={};const cols=this.cols.replace(/,?\w+\([^)]*\)/,'').split(',').map(s=>s.trim()).filter(Boolean);
    for(const c of cols)if(c=='*')Object.assign(o,r);else o[c]=r[c];
    if(emb)o[emb[1]]=db[emb[1]].filter(x=>x.truck_id==r.id).map(x=>Object.fromEntries(emb[2].split(',').map(k=>[k,x[k]])));return o});
   if(this.head)return{data:null,count:rows.length,error:null};
   if(this.one)return{data:rows[0]||null,error:null};
-  return{data:rows,error:null}}}
+  return{data:rows,count:this.count?total:null,error:null}}}
 
 /* ---------- truck functions, same rules as the SQL ---------- */
 function needRole(db,...roles){const p=prof(db);if(!p)throw err('Please sign in again.');if(!roles.includes(p.role))throw err('Your role cannot do this.');return p}
@@ -114,7 +128,7 @@ function addPhotos(db,id,p,photos){
  const need={guard:db.settings.need_guard_photo,gps:db.settings.need_gps_photo,safety:db.settings.need_safety_photo}[p.role];
  if(need&&!db.truck_photos.some(x=>x.truck_id==id&&x.stage==p.role))throw err('Add a photo or file first.')}
 const F={
- create_entry(db,{p_direction,p_products,p_truck_no,p_driver_name,p_driver_mobile,p_photos}){const p=needRole(db,'guard');
+ create_entry(db,{p_direction,p_products,p_truck_no,p_driver_name,p_driver_mobile,p_photos,p_customer}){const p=needRole(db,'guard');
   const no=(p_truck_no||'').toUpperCase().replace(/\s+/g,' ').trim();
   if(no.replace(/[^A-Z0-9]/g,'').length<6)throw err('Enter the full truck number.');
   if(!(p_driver_name||'').trim())throw err('Enter the driver name.');
@@ -126,9 +140,14 @@ const F={
   /* trigger check_parking_unit (before insert on trucks) */
   if(!db.parking_units.some(x=>x.parking_id==p.parking_id&&x.unit_id==u.id))throw err('This unit is not assigned to your parking.');
   if(db.trucks.some(t=>!t.closed_at&&t.truck_key==k))throw err('This truck already has an open entry.');
-  const id=++db.seq;const out=p_direction=='out';
+  /* customer only for outward; the highest priority of the customer and its products */
+  const out=p_direction=='out',cu=out&&p_customer?db.customers.find(x=>x.id==p_customer):null;
+  if(out&&p_customer&&!cu)throw err('Select the customer again.');
+  if(out&&db.settings.need_customer&&!cu)throw err('Select a customer.');
+  const prio=cu?Math.max(0,...db.customer_priorities.filter(r=>r.customer_id==cu.id&&p_products.includes(r.product_id)).map(r=>r.priority)):0;
+  const id=++db.seq;
   db.trucks.push({id,truck_no:no,truck_key:k,direction:p_direction,unit_id:u.id,gate_id:g.id,parking_id:p.parking_id,unit_name:u.name,gate_name:g.name,parking_name:db.parkings.find(x=>x.id==p.parking_id).name,
-   driver_name:p_driver_name.trim(),driver_mobile:p_driver_mobile,gps:out?'pending':null,safety:'pending',sales:out?'pending':null,qad:null,priority:0,priority_by:null,entered_at:now(),called_at:null,closed_at:null});
+   driver_name:p_driver_name.trim(),driver_mobile:p_driver_mobile,gps:out?'pending':null,safety:'pending',sales:out?'pending':null,qad:null,customer_id:cu?.id??null,customer_name:cu?.name??null,priority:prio,priority_by:null,entered_at:now(),called_at:null,closed_at:null});
   pr.forEach(x=>db.truck_products.push({truck_id:id,product_id:x.id,product_name:x.name}));
   addPhotos(db,id,p,p_photos);log(db,id,p,'Entry saved');return id},
  set_gps(db,{p_truck,p_ok,p_photos}){const p=needRole(db,'gps'),t=openTruck(db,p_truck,p);notCalled(t);if(p_ok==null)throw err('Choose Yes or No.');

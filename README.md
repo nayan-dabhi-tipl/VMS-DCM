@@ -12,11 +12,14 @@ Database bilkul khali shuru hota hai. Koi sample data nahi, koi "load list" butt
 
 1. **Setup** (4 tab): pehle **Parking** (sirf naam), fir **Units** (naam aur uski parking), fir **Gates** (naam aur uska unit). Ek unit ek hi parking ka hota hai; ek parking me kai units ho sakte hain. Unit ki parking baad me Units ki table se badal sakte ho. **Rules** me batao ki Guard, GPS aur Safety ke liye photo zaroori hai ya nahi.
 2. **Products:** ek ek karke add karo, har product ke saath gate aur type (Outward / Inward).
-3. **Users:** naam, User ID, role, temporary password. Guard, GPS, Safety ko parking do. Call to Gate ko gate do. Har naya user pehli baar me apna password badlega.
+3. **Customers:** sirf naam. Guard Outward truck ki entry me customer chunta hai. Setup > Rules me "Guard must select a customer for outward trucks" chalu karo to customer zaroori ho jata hai.
+4. **Users:** naam, User ID, role, temporary password. Guard, GPS, Safety ko parking do. Call to Gate ko gate do. Har naya user pehli baar me apna password badlega.
 
 ## Truck ka flow
 
-Guard entry karta hai (Type, Unit, Product, Truck, Photo, Review). Unit me sirf guard ki apni parking ke units aate hain. Fir GPS (sirf Outward), Safety (zaroorat ho to QAD), Sales (sirf Outward) kisi bhi order me kaam karte hain. Sab OK hone par truck gate ko dikhta hai. High / Urgent truck par gate me popup aur tone. Gate "Call to gate" karta hai, guard ko dikhta hai, fir gate entry se record band.
+Guard entry karta hai (Type, Unit, Product, Customer (sirf Outward), Truck, Photo, Review). Unit me sirf guard ki apni parking ke units aate hain. Fir GPS (sirf Outward), Safety (zaroorat ho to QAD), Sales (sirf Outward) kisi bhi order me kaam karte hain. Sab OK hone par truck gate ko dikhta hai. High / Urgent truck par gate me popup aur tone. Gate "Call to gate" karta hai, guard ko dikhta hai, fir gate entry se record band.
+
+**Priority rules (Marketing):** customer + product ke liye High ya Urgent set karo. Nayi entry par priority apne aap lagti hai; kai products ho to sabse badi. Rule nahi to Normal. Rule sirf nayi entry par lagta hai, aur Sales aur Marketing truck ki priority baad me bhi badal sakte hain.
 
 - Har badlav database function se hota hai. Browser truck table seedha nahi badal sakta.
 - Dusre user ka badlav bina refresh dikhta hai (Supabase Realtime). Internet wapas aane par aur app dobara kholne par data dobara load hota hai.
@@ -35,4 +38,4 @@ Guard entry karta hai (Type, Unit, Product, Truck, Photo, Review). Unit me sirf 
 | `js/app.js` | Saari screens aur kaam |
 | `supabase/migrations/` | Database (tables, security rules, truck functions) |
 | `supabase/functions/` | User banana / reset aur password change (server par) |
-| `tests/` | Nakli Supabase ke saath local test: `node tests/run.mjs` (flow, setup aur layout ek saath chalte hain; Node 22 aur Google Chrome chahiye) |
+| `tests/` | Nakli Supabase ke saath local test: `node tests/run.mjs` (flow, setup, customers aur layout ek saath chalte hain; Node 22 aur Google Chrome chahiye) |

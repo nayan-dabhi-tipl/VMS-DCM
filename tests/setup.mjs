@@ -14,13 +14,13 @@ run(async()=>{
  /* ---------- tabs and tables ---------- */
  await ev(admin,`T.nav('setup')`);
  ok('Setup has 4 tabs in order',await ev(admin,`T.qa('.tabs button').map(b=>b.textContent).join()`)=='Parking,Units,Gates,Rules');
- ok('the menu order is Setup, Products, Users',await ev(admin,`T.qa('nav button').map(b=>b.dataset.id).join()`)=='home,setup,products,users');
+ ok('the menu order is Setup, Products, Customers, Users',await ev(admin,`T.qa('nav button').map(b=>b.dataset.id).join()`)=='home,setup,products,customers,users');
  await st('parking');
  ok('Parking: the form has only the name, no checkbox',await ev(admin,`T.qa('.panel input,.panel select').map(i=>i.id).join()`)=='kname'&&await ev(admin,`!T.q('main input[type=checkbox]')`));
  ok('Parking table: name and its units',await cells('Birla Parking')=='Birla Parking | Unit-01, Unit-03'&&await cells('Empty yard')=='Empty yard | No units yet',await cells('Birla Parking'));
  await st('units');ok('Units table: unit, parking, gates',await cells('Unit-01')=='Unit-01 | Birla Parking | MG-1, MG-2'&&await cells('Unit-03')=='Unit-03 | Birla Parking | No gates yet',await cells('Unit-01'));
  await st('gates');ok('Gates table: gate, unit, parking, number of products',await cells('MG-1')=='MG-1 | Unit-01 | Birla Parking | 3',await cells('MG-1'));
- await st('rules');ok('Rules tab has the 4 rules',await ev(admin,`T.qa('main input[type=checkbox]').length`)==4);
+ await st('rules');ok('Rules tab has the 5 rules',await ev(admin,`T.qa('main input[type=checkbox]').length`)==5);
 
  /* ---------- add ---------- */
  await st('parking');await ev(admin,`T.type('kname','Nagda');T.click('[data-a=addParking]')`);
@@ -77,7 +77,7 @@ run(async()=>{
  /* ---------- blank database, as on the first day ---------- */
  const db=seed();for(const k of ['parkings','units','gates','products','parking_units','trucks','truck_products'])db[k]=[];db.profiles=db.profiles.filter(p=>p.role=='admin');
  await seedInto(admin,db);await open(admin,'vmsadmin');await ev(admin,`T.nav('home')`);
- ok('dashboard: setup steps in order',await ev(admin,`T.qa('main .li strong').map(x=>x.textContent).join()`)=='Add parking,Add units,Add gates,Add products,Add users');
+ ok('dashboard: setup steps in order',await ev(admin,`T.qa('main .li strong').map(x=>x.textContent).join()`)=='Add parking,Add units,Add gates,Add products,Add customers,Add users');
  const shut=`T.qa('.panel input,.panel select,.panel .btn').every(x=>x.disabled)`;
  await st('units');ok('no parking: the Units form is closed, "Add a parking first."',await ev(admin,shut)&&await ev(admin,`T.q('.panel .note').textContent`)=='Add a parking first.');
  await st('gates');ok('no unit: the Gates form is closed, "Add a unit first."',await ev(admin,shut)&&await ev(admin,`T.q('.panel .note').textContent`)=='Add a unit first.');
