@@ -42,10 +42,10 @@ run(async()=>{
  await ev(mkt,`T.q('main tbody [data-a=del]').click()`);await ev(mkt,`T.q('main tbody [data-a=del]').click()`);
  ok('a rule is deleted after the second tap',await until(mkt,`T.db().customer_priorities.length==2&&!BUSY`));
 
- /* ---------- who may change what (the fake copies the expected database rules) ---------- */
+ /* ---------- who may change what (the fake copies the SQL rules; a refused delete gives no error but deletes nothing) ---------- */
  const code=(p,x)=>ev(p,`sb.from(${x}).then(r=>r.error?.code||'ALLOWED')`);
- for(const [n,p] of [['guard',guard],['sales',sales],['marketing',mkt]]){ok(`${n} cannot add a customer`,await code(p,`'customers').insert({name:'X'}`)=='42501');ok(`${n} cannot delete a customer`,await code(p,`'customers').delete().eq('id','${agro}'`)=='42501')}
- for(const [n,p] of [['guard',guard],['sales',sales],['admin',admin]]){ok(`${n} cannot save a priority rule`,await code(p,`'customer_priorities').upsert({customer_id:'${agro}',product_id:'${P('Flakes')}',priority:2},{onConflict:'customer_id,product_id'}`)=='42501');ok(`${n} cannot delete a priority rule`,await code(p,`'customer_priorities').delete().eq('customer_id','${agro}'`)=='42501')}
+ for(const [n,p] of [['guard',guard],['sales',sales],['marketing',mkt]]){ok(`${n} cannot add a customer`,await code(p,`'customers').insert({name:'X'}`)=='42501');await code(p,`'customers').delete().eq('id','${agro}'`);ok(`${n} cannot delete a customer`,await ev(p,`T.db().customers.length==3`))}
+ for(const [n,p] of [['guard',guard],['sales',sales],['admin',admin]]){ok(`${n} cannot save a priority rule`,await code(p,`'customer_priorities').upsert({customer_id:'${agro}',product_id:'${P('Flakes')}',priority:2},{onConflict:'customer_id,product_id'}`)=='42501');await code(p,`'customer_priorities').delete().eq('customer_id','${agro}'`);ok(`${n} cannot delete a priority rule`,await ev(p,`T.db().customer_priorities.length==2`))}
 
  /* ---------- guard: the Customer step ---------- */
  const cur=`T.q('.steps [aria-current] span').textContent`,steps=`T.qa('.steps li span').map(s=>s.textContent).join()`;
@@ -68,6 +68,7 @@ run(async()=>{
  ok('Review shows the customer and the priority of the rule',await review('Customer')=='Agro Chem'&&await review('Priority')=='Urgent (customer and product rule)',await review('Priority'));
  const t1=await save('GJ16 CU 0001');
  ok('two products: the higher priority is saved, with id and name of the customer',t1?.priority==2&&t1.customer_id==agro&&t1.customer_name=='Agro Chem',JSON.stringify(t1));
+ ok('the history says that a rule set the priority',await ev(guard,`T.db().truck_log.some(l=>l.truck_id==${t1.id}&&l.action=='Priority: Urgent (customer and product rule)')`));
  await start('out',['Flakes']);await pick(agro);await next();await truck('GJ16 CU 0002');ok('Review: High',await review('Priority')=='High (customer and product rule)');
  ok('one product with a High rule: High',(await save('GJ16 CU 0002'))?.priority==1);
  await start('out',['Flakes']);await pick(sh);await next();await truck('GJ16 CU 0003');ok('Review: Normal without a rule',await review('Priority')=='Normal');
@@ -121,8 +122,8 @@ run(async()=>{
  ok('the rule is saved and reaches the guard live',await until(admin,`T.db().settings.need_customer===true`)&&await until(guard,`D.need.customer===true`));
  await start('out',['Flakes']);
  ok('need_customer on: Next is closed without a customer',await ev(guard,`${cur}=='Customer'&&document.getElementById('next').disabled&&T.qa('.steps button')[4].disabled&&!document.getElementById('cu-')`));
- const direct=dir=>ev(guard,`(async()=>{const path=ME.id+'/'+randomName()+'.jpg';await sb.storage.from('truck-photos').upload(path,new Blob(['x']),{});return(await sb.rpc('create_entry',{p_direction:'${dir}',p_products:['${dir=='out'?P('Flakes'):P('Salt - domestic')}'],p_truck_no:'GJ16 DI ${dir=='out'?1111:2222}',p_driver_name:'A',p_driver_mobile:'9000000009',p_photos:[{path,name:'a'}],p_customer:null})).error?.message||'ALLOWED'})()`);
- ok('the database refuses it too',await direct('out')=='Select a customer.');ok('Inward still needs no customer',await direct('in')=='ALLOWED');
+ const direct=(dir,c=null)=>ev(guard,`(async()=>{const path=ME.id+'/'+randomName()+'.jpg';await sb.storage.from('truck-photos').upload(path,new Blob(['x']),{});return(await sb.rpc('create_entry',{p_direction:'${dir}',p_products:['${dir=='out'?P('Flakes'):P('Salt - domestic')}'],p_truck_no:'GJ16 DI ${dir=='out'?1111:2222}',p_driver_name:'A',p_driver_mobile:'9000000009',p_photos:[{path,name:'a'}],p_customer:${JSON.stringify(c)}})).error?.message||'ALLOWED'})()`);
+ ok('the database refuses it too',await direct('out')=='Select the customer.');ok('the database refuses a customer on an inward truck',await direct('in',agro)=='Customer is only for outward trucks.');ok('Inward still needs no customer',await direct('in')=='ALLOWED');
  await pick(sh);ok('Next opens with a customer',await ev(guard,`!document.getElementById('next').disabled`));
  await ev(admin,`T.nav('customers');${row('Shakti Dyes')}.querySelector('[data-a=del]').click()`);await ev(admin,`${row('Shakti Dyes')}.querySelector('[data-a=del]').click()`);
  ok('the selected customer is deleted: the guard must choose again',await until(guard,`!D.customers.some(c=>c.id=='${sh}')&&U.draft.customer===''&&document.getElementById('next').disabled`));

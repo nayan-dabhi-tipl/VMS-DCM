@@ -69,6 +69,8 @@ class Q{
   if(this.op!='select'){
    const p=prof(db);
    if(T=='settings'){if(p?.role!='admin')return{data:null,error:err('permission denied','42501')};Object.assign(db.settings,this.vals);save(db,[T]);return{data:null,error:null}}
+   /* RLS: a delete by a role without the right gives no error, it deletes nothing */
+   if(this.op=='delete'&&p?.role!=(T=='customer_priorities'?'marketing':'admin'))return{data:null,error:null};
    /* customers: only the admin adds and deletes. customer_priorities: only Marketing. */
    if(T=='customer_priorities'){if(p?.role!='marketing')return{data:null,error:err('new row violates row-level security policy','42501')};
     if(stats.failWrite==T)return{data:null,error:{message:'boom',code:'XX000'}};
@@ -129,6 +131,10 @@ function addPhotos(db,id,p,photos){
  if(need&&!db.truck_photos.some(x=>x.truck_id==id&&x.stage==p.role))throw err('Add a photo or file first.')}
 const F={
  create_entry(db,{p_direction,p_products,p_truck_no,p_driver_name,p_driver_mobile,p_photos,p_customer}){const p=needRole(db,'guard');
+  /* customer only for outward; the highest priority of the customer and its products */
+  const out=p_direction=='out',cu=p_customer?db.customers.find(x=>x.id==p_customer):null;
+  if(p_customer){if(!out)throw err('Customer is only for outward trucks.');if(!cu)throw err('Select the customer again.')}
+  else if(out&&db.settings.need_customer)throw err('Select the customer.');
   const no=(p_truck_no||'').toUpperCase().replace(/\s+/g,' ').trim();
   if(no.replace(/[^A-Z0-9]/g,'').length<6)throw err('Enter the full truck number.');
   if(!(p_driver_name||'').trim())throw err('Enter the driver name.');
@@ -140,16 +146,13 @@ const F={
   /* trigger check_parking_unit (before insert on trucks) */
   if(!db.parking_units.some(x=>x.parking_id==p.parking_id&&x.unit_id==u.id))throw err('This unit is not assigned to your parking.');
   if(db.trucks.some(t=>!t.closed_at&&t.truck_key==k))throw err('This truck already has an open entry.');
-  /* customer only for outward; the highest priority of the customer and its products */
-  const out=p_direction=='out',cu=out&&p_customer?db.customers.find(x=>x.id==p_customer):null;
-  if(out&&p_customer&&!cu)throw err('Select the customer again.');
-  if(out&&db.settings.need_customer&&!cu)throw err('Select a customer.');
   const prio=cu?Math.max(0,...db.customer_priorities.filter(r=>r.customer_id==cu.id&&p_products.includes(r.product_id)).map(r=>r.priority)):0;
   const id=++db.seq;
   db.trucks.push({id,truck_no:no,truck_key:k,direction:p_direction,unit_id:u.id,gate_id:g.id,parking_id:p.parking_id,unit_name:u.name,gate_name:g.name,parking_name:db.parkings.find(x=>x.id==p.parking_id).name,
-   driver_name:p_driver_name.trim(),driver_mobile:p_driver_mobile,gps:out?'pending':null,safety:'pending',sales:out?'pending':null,qad:null,customer_id:cu?.id??null,customer_name:cu?.name??null,priority:prio,priority_by:null,entered_at:now(),called_at:null,closed_at:null});
+   driver_name:p_driver_name.trim(),driver_mobile:p_driver_mobile,gps:out?'pending':null,safety:'pending',sales:out?'pending':null,qad:null,customer_id:cu?.id??null,customer_name:cu?.name??null,priority:prio,priority_by:prio?'customer and product rule':null,entered_at:now(),called_at:null,closed_at:null});
   pr.forEach(x=>db.truck_products.push({truck_id:id,product_id:x.id,product_name:x.name}));
-  addPhotos(db,id,p,p_photos);log(db,id,p,'Entry saved');return id},
+  addPhotos(db,id,p,p_photos);log(db,id,p,'Entry saved');
+  if(prio)log(db,id,p,`Priority: ${['','High','Urgent'][prio]} (customer and product rule)`);return id},
  set_gps(db,{p_truck,p_ok,p_photos}){const p=needRole(db,'gps'),t=openTruck(db,p_truck,p);notCalled(t);if(p_ok==null)throw err('Choose Yes or No.');
   if(t.direction!='out')throw err('GPS is only for outward trucks.');addPhotos(db,t.id,p,p_photos);t.gps=p_ok?'yes':'no';log(db,t.id,p,p_ok?'GPS: Yes':'GPS: No')},
  set_safety(db,{p_truck,p_ok,p_photos}){const p=needRole(db,'safety'),t=openTruck(db,p_truck,p);notCalled(t);if(p_ok==null)throw err('Choose OK or Reject.');

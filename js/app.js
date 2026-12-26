@@ -37,8 +37,8 @@ const items=t=>t.items.map(pn).join(', ')||'-';
 /* the customer line of a truck; no line without a customer */
 const custInfo=t=>t.customer?[['Customer',E(t.customer)]]:[];
 const custSub=t=>t.customer?`<div class="sub">Customer: ${E(t.customer)}</div>`:'';
-/* a priority without a user name was set by a priority rule at the entry */
-const RULE='customer and product rule',prioFrom=t=>t.prioBy||(t.prio?RULE:'');
+/* create_entry saves this text in priority_by when a priority rule was used */
+const RULE='customer and product rule';
 const dirTag=t=>`<span class="tag info">${t.dir=='out'?'Outward':'Inward'}</span>`;
 const tag=([a,b])=>`<span class="tag ${b}">${E(a)}</span>`;
 const prioTag=t=>t.prio?`<span class="tag ${t.prio==2?'no':'wait'}">${PRIO[t.prio]}</span>`:'';
@@ -54,7 +54,7 @@ function track(t){
  if(t.dir=='out')s.push(['GPS',t.gps]);if(t.qad)s.push(['QAD',t.qad=='done']);s.push(['Safety',t.safety]);if(t.dir=='out')s.push(['Sales',t.sales]);
  s.push(['Called',!!t.called],['Gate',!!t.closed]);
  return`<ol class="track">${s.map(([l,v])=>`<li class="${c(v)}">${l}<span hidden>${c(v)=='d'?' done':c(v)=='x'?' not OK':' pending'}</span></li>`).join('')}</ol>`}
-const prioCtl=t=>t.called?`<div class="sub">${t.prio?'Priority was '+PRIO[t.prio]:'Normal priority'}</div>`:`<div><div class="prio" role="group" aria-label="Priority of ${E(t.no)}">${PRIO.map((p,i)=>`<button data-a="prio" data-id="${t.id}" data-v="${i}" aria-pressed="${t.prio==i}">${p}</button>`).join('')}</div>${prioFrom(t)?`<div class="sub">Set by ${E(prioFrom(t))}</div>`:''}</div>`;
+const prioCtl=t=>t.called?`<div class="sub">${t.prio?'Priority was '+PRIO[t.prio]:'Normal priority'}</div>`:`<div><div class="prio" role="group" aria-label="Priority of ${E(t.no)}">${PRIO.map((p,i)=>`<button data-a="prio" data-id="${t.id}" data-v="${i}" aria-pressed="${t.prio==i}">${p}</button>`).join('')}</div>${t.prioBy?`<div class="sub">Set by ${E(t.prioBy)}</div>`:''}</div>`;
 const row=(t,p)=>`<article class="row"><div>${plate(t,1)}<div class="sub">${t.dir=='out'?'Outward':'Inward'}, ${waited(t)}</div></div><div><strong>${items(t)}</strong><div class="sub">${E(t.unitName)}, ${E(t.gate)}</div>${custSub(t)}</div>${track(t)}${p&&!t.closed?prioCtl(t):`<div>${tag(stat(t))} ${prioTag(t)}</div>`}</article>`;
 const wideRow=t=>`<article class="row"><div>${plate(t,1)}<div class="sub">${t.dir=='out'?'Outward':'Inward'}, ${t.closed&&!today(t.closed)?'closed '+when(t.closed):waited(t)}</div></div><div><strong>${items(t)}</strong><div class="sub">${E(t.unitName)}, ${E(t.gate)}, ${E(parkName(t.parking))}</div>${custSub(t)}</div>${track(t)}<div>${tag(stat(t))} ${prioTag(t)}</div></article>`;
 
@@ -315,7 +315,7 @@ function draw(keep){
 const alerts=()=>{const u=me();return u?.role=='gate'&&S.ready?queue('gate','ready').filter(t=>t.prio&&(S.seen[t.id]||0)<t.prio):[]};
 function pop(){const l=alerts(),dl=$('dlg');
  if(!l.length){if(dl.dataset.k=='pop'&&dl.open)dl.close();return}
- const h=`<div><h2 style="font-size:20px;font-weight:600">${l.length>1?l.length+' priority trucks are ready':'Priority truck is ready'}</h2><p style="color:var(--mute)">All approvals are done for ${E(me().gate)}.</p></div>${l.map(t=>`<section class="pt ${t.prio==2?'u':''}"><div class="top"><span class="plate">${E(t.no)}</span>${dirTag(t)}${prioTag(t)}</div>${DL([['Product',items(t)],...custInfo(t),['Parking',E(t.parking)],['Waiting',waited(t)],['Priority by',E(t.prioBy||'Customer and product rule')]])}${btn('call',t.id,'Call to gate','pri')}</section>`).join('')}<button class="btn" data-a="later">Later</button>`;
+ const h=`<div><h2 style="font-size:20px;font-weight:600">${l.length>1?l.length+' priority trucks are ready':'Priority truck is ready'}</h2><p style="color:var(--mute)">All approvals are done for ${E(me().gate)}.</p></div>${l.map(t=>`<section class="pt ${t.prio==2?'u':''}"><div class="top"><span class="plate">${E(t.no)}</span>${dirTag(t)}${prioTag(t)}</div>${DL([['Product',items(t)],...custInfo(t),['Parking',E(t.parking)],['Waiting',waited(t)],['Priority by',t.prioBy==RULE?'Customer and product rule':E(t.prioBy)]])}${btn('call',t.id,'Call to gate','pri')}</section>`).join('')}<button class="btn" data-a="later">Later</button>`;
  if(!(dl.open&&dl.dataset.k=='pop'&&dl.dataset.h==h)){$('dbody').innerHTML=h;dl.dataset.h=h}
  dl.dataset.k='pop';dl.setAttribute('aria-label','Priority truck');if(!dl.open)dl.showModal();ring()}
 /* Esc on the popup counts as Later */
@@ -377,7 +377,7 @@ const A={
   return dbDo(async()=>{await dbPrioRule(c,p,v);U.rprod=''},`Rule saved. Priority is ${PRIO[v]}.`,'r')},
  del:(id,k)=>{if(U.sure!=k+id){U.sure=k+id;return}U.sure='';
   if(k=='rule')return dbDo(()=>dbDeletePrioRule(...id.split('|')),'Deleted.');
-  const [table,used]={parking:['parkings','Cannot delete. Users or trucks use this parking.'],unit:['units','Cannot delete. Remove its gates first. Trucks may also use this unit.'],gate:['gates','Cannot delete. Remove its products and users first. Trucks may also use this gate.'],product:['products',''],customer:['customers','Cannot delete. Trucks or priority rules use this customer.']}[k];
+  const [table,used]={parking:['parkings','Cannot delete. Users or trucks use this parking.'],unit:['units','Cannot delete. Remove its gates first. Trucks may also use this unit.'],gate:['gates','Cannot delete. Remove its products and users first. Trucks may also use this gate.'],product:['products',''],customer:['customers','']}[k];
   return dbDo(()=>dbDelete(table,id,used),'Deleted.')},
  resetpw:id=>{const u=D.users.find(x=>x.id==id);if(!u||u.id==ME.id)return;
   $('dbody').innerHTML=`<form id="resetForm" class="pwform" data-id="${E(id)}" novalidate><div><h2 style="font-size:20px;font-weight:600">Reset password</h2><p style="color:var(--mute)">${E(u.name)} (${E(u.user_id)}) is signed out on every device and must change this password at the next sign-in.</p></div>${pwField('rpw','New temporary password','new-password')}${showBtn}<p class="err" role="alert"></p><div class="acts"><button class="btn" type="button" data-a="shut">Cancel</button><button class="btn pri" type="submit">Reset password</button></div></form>`;
