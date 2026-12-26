@@ -79,13 +79,13 @@ async function loadSetup(){
  const r=await Promise.all([q('parkings','id,name'),q('units','id,name'),q('gates','id,unit_id,name'),q('products','id,gate_id,direction,name'),
   q('parking_units','parking_id,unit_id'),q('settings','need_guard_photo,need_gps_photo,need_safety_photo,need_customer,tone').maybeSingle(),
   admin?q('profiles','id,user_id,name,role,parking_id,gate_id,active,must_change_password'):no,
-  rules||admin?allRows('customers','id,name',['id']):no,rules?allRows('customer_priorities','customer_id,product_id,priority',['customer_id','product_id']):no]);
+  rules||admin?allRows('customers','id,name,added_by',['id']):no,rules?allRows('customer_priorities','customer_id,product_id,priority',['customer_id','product_id']):no]);
  if(ME!==who)return;   /* signed out or another user meanwhile */
  const [p,u,g,pr,pu,s,us,cu,cp]=r.map(must),by=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'});
  const gates=g.map(x=>({id:x.id,unit:x.unit_id,name:x.name})).sort(by),gate=id=>gates.find(x=>x.id==id);
  Object.assign(D,{ready:true,failed:false,parkings:p.sort(by),parkingUnits:pu.map(x=>({parking:x.parking_id,unit:x.unit_id})),units:u.sort(by),gates,
   products:pr.map(x=>({id:x.id,name:x.name,dir:x.direction,gateId:x.gate_id,gate:gate(x.gate_id)?.name||'',unit:gate(x.gate_id)?.unit||''})).sort(by),
-  customers:cu.sort(by),prioRules:cp.map(x=>({customer:x.customer_id,product:x.product_id,prio:x.priority})),
+  customers:cu.sort(by).map(x=>({id:x.id,name:x.name,by:x.added_by||''})),prioRules:cp.map(x=>({customer:x.customer_id,product:x.product_id,prio:x.priority})),
   users:us.sort(by),need:s?{guard:s.need_guard_photo,gps:s.need_gps_photo,safety:s.need_safety_photo,customer:s.need_customer,tone:s.tone}:D.need})}
 async function dbAdd(table,row){must(await sb.from(table).insert(row))}
 async function dbDelete(table,id,used){const r=await sb.from(table).delete().eq('id',id);if(r.error)throw dbError(r.error,used)}

@@ -188,3 +188,9 @@ nav button{flex:1 1 auto}
 .steps button:not([aria-current]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .foot .btn{flex:1 1 0}
 .me button{font-size:12px}.me button+button{margin-left:10px}}
+/* customer list of the entry: one column that scrolls, like an open dropdown */
+.drop{grid-template-columns:1fr;gap:0;max-height:330px;overflow-y:auto;border:1px solid var(--line);border-radius:8px}
+.drop label{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 14px}.drop label:last-child{border-bottom:0}
+.stepb .drop>p{margin:0;padding:14px;color:var(--mute)}
+.newc{border:0;background:var(--tint);color:var(--link);font-weight:600;min-height:52px;padding:8px 14px;text-align:left;overflow-wrap:anywhere}
+.newc:hover{text-decoration:underline}.newc:disabled{opacity:.5}

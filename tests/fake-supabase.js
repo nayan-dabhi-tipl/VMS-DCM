@@ -71,7 +71,7 @@ class Q{
    if(T=='settings'){if(p?.role!='admin')return{data:null,error:err('permission denied','42501')};Object.assign(db.settings,this.vals);save(db,[T]);return{data:null,error:null}}
    /* RLS: a delete by a role without the right gives no error, it deletes nothing */
    if(this.op=='delete'&&p?.role!=(T=='customer_priorities'?'marketing':'admin'))return{data:null,error:null};
-   /* customers: only the admin adds and deletes. customer_priorities: only Marketing. */
+   /* customers: only the admin writes to the table; the guard adds with add_customer. customer_priorities: only Marketing. */
    if(T=='customer_priorities'){if(p?.role!='marketing')return{data:null,error:err('new row violates row-level security policy','42501')};
     if(stats.failWrite==T)return{data:null,error:{message:'boom',code:'XX000'}};
     if(this.op=='delete')db[T]=db[T].filter(r=>!this.f.every(f=>f(r)));
@@ -130,6 +130,8 @@ function addPhotos(db,id,p,photos){
  const need={guard:db.settings.need_guard_photo,gps:db.settings.need_gps_photo,safety:db.settings.need_safety_photo}[p.role];
  if(need&&!db.truck_photos.some(x=>x.truck_id==id&&x.stage==p.role))throw err('Add a photo or file first.')}
 const F={
+ add_customer(db,{p_name}){const p=needRole(db,'guard'),n=(p_name||'').replace(/\s+/g,' ').trim();if(n.length<2||n.length>120)throw err('Enter the full customer name.');
+  let c=db.customers.find(x=>x.name.trim().toLowerCase()==n.toLowerCase());if(!c){c={id:uid(),name:n,added_by:p.name};db.customers.push(c)}return c.id},
  create_entry(db,{p_direction,p_products,p_truck_no,p_driver_name,p_driver_mobile,p_photos,p_customer}){const p=needRole(db,'guard');
   /* customer only for outward; the highest priority of the customer and its products */
   const out=p_direction=='out',cu=p_customer?db.customers.find(x=>x.id==p_customer):null;
@@ -168,7 +170,7 @@ async function rpc(fn,args){await new Promise(r=>setTimeout(r,60));stats.rpc.pus
  if(stats.offline)return{data:null,error:{message:'TypeError: Failed to fetch'}};
  if(stats.fail==fn){stats.fail=null;return{data:null,error:stats.failCode=='P0001'?err('Fake database message.'):{message:'boom',code:stats.failCode}}}
  const db=load();
- try{const data=F[fn](db,args||{});save(db,['trucks','popup_seen']);return{data:data??null,error:null}}catch(e){return{data:null,error:e.code?e:err(String(e))}}}
+ try{const data=F[fn](db,args||{});save(db,fn=='add_customer'?['customers']:['trucks','popup_seen']);return{data:data??null,error:null}}catch(e){return{data:null,error:e.code?e:err(String(e))}}}
 
 /* ---------- storage ---------- */
 const storage={from:b=>({

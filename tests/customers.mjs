@@ -10,7 +10,7 @@ run(async()=>{
 
  /* ---------- Admin: customers ---------- */
  await ev(admin,`T.nav('customers')`);
- ok('Customers: a name form and a table with Customer and Delete',await ev(admin,`T.qa('.panel input').length==1&&T.qa('main thead th').map(t=>t.textContent).join()=='Customer,'&&T.qa('main tbody tr').length==3`));
+ ok('Customers: a name form and a table with Customer and Delete',await ev(admin,`T.qa('.panel input').length==1&&T.qa('main thead th').map(t=>t.textContent).join()=='Customer,Added by,'&&T.qa('main tbody tr').length==3`));
  await ev(admin,`T.type('cname','Zenith Paper');T.click('[data-a=addCustomer]')`);
  ok('the admin adds a customer',await until(admin,`T.db().customers.some(c=>c.name=='Zenith Paper')&&T.toast()=='Zenith Paper added.'&&!document.getElementById('cname').value`));
  await ev(admin,`T.type('cname','zenith paper');T.click('[data-a=addCustomer]')`);ok('the same customer name is refused',await err(admin)=='This name already exists.');
@@ -59,7 +59,7 @@ run(async()=>{
  const review=l=>ev(guard,`T.qa('.rev div').find(d=>d.querySelector('span').textContent=='${l}')?.querySelector('strong').textContent??null`);
  await start('out',['Flakes','HCL']);
  ok('outward: Customer comes after Product',await ev(guard,steps)=='Type,Unit,Product,Customer,Truck,Photo,Review'&&await ev(guard,cur)=='Customer');
- await ev(guard,`T.type('cq','agro')`);ok('customer search in the step',await ev(guard,`T.qa('#clist input').map(i=>i.parentNode.textContent).join()`)=='No customer,Agro Chem');
+ await ev(guard,`T.type('cq','agro')`);ok('customer search in the step',await ev(guard,`T.qa('#clist input').map(i=>i.parentNode.textContent).join()`)=='Agro Chem');
  await ev(guard,`T.type('cq','')`);await pick(mm);await pick(agro);
  ok('only one customer can be selected',await ev(guard,`T.qa('#clist input:checked').length==1&&U.draft.customer=='${agro}'`));
  await ev(guard,`T.qa('.steps button')[2].click()`);await ev(guard,`document.getElementById('pi-${P('HCL')}').click()`);await ev(guard,`document.getElementById('pi-${P('HCL')}').click()`);
@@ -128,6 +128,15 @@ run(async()=>{
  await ev(admin,`T.nav('customers');${row('Shakti Dyes')}.querySelector('[data-a=del]').click()`);await ev(admin,`${row('Shakti Dyes')}.querySelector('[data-a=del]').click()`);
  ok('the selected customer is deleted: the guard must choose again',await until(guard,`!D.customers.some(c=>c.id=='${sh}')&&U.draft.customer===''&&document.getElementById('next').disabled`));
  ok('an old truck keeps the name of a deleted customer',await ev(admin,`T.db().trucks.find(t=>t.truck_no=='GJ16 CU 0003').customer_name=='Shakti Dyes'`));
+
+ /* ---------- the guard adds a customer that is not in the list ---------- */
+ await start('out',['Flakes']);await ev(guard,`T.type('cq','agro')`);
+ ok('part of a name: the customer is listed, and the new name can be added too',await ev(guard,`T.q('#clist').textContent.includes('Agro Chem')&&T.q('.newc').textContent=='Add "agro" as a new customer'`));
+ await ev(guard,`T.type('cq',' AGRO  chem ')`);ok('an existing name in other letters cannot be added again',await ev(guard,`!T.q('.newc')&&T.q('#clist').textContent.includes('Agro Chem')`));
+ await ev(guard,`T.type('cq','  New   Firm <b> ')`);await ev(guard,`T.click('[data-a=newCust]')`);
+ ok('the new customer is saved with the guard name and selected',await until(guard,`(c=>c&&c.added_by=='Guard 1'&&U.draft.customer==c.id&&!BUSY&&!document.getElementById('next').disabled)(T.db().customers.find(c=>c.name=='New Firm <b>'))`));
+ ok('the admin sees it live, with who added it',await until(admin,`${row('New Firm <b>')}?.textContent.includes('Guard 1')`));
+ ok('no list yet: the search box is still there',await ev(guard,`(()=>{const k=D.customers;D.customers=[];D.need.customer=true;draw(1);const r=!!document.getElementById('cq')&&T.q('#clist').textContent.includes('Type a name above');D.customers=k;draw(1);return r})()`));
 
  /* ---------- more than 1000 rows ---------- */
  const big=seed();big.customers=Array.from({length:2300},(_,i)=>({id:id(),name:'Customer '+String(i+1).padStart(4,'0')}));const fl=big.products[0].id;
