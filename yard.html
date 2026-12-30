@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VMS live yard</title>
+<meta name="claude:search" content="3D live yard for a vehicle management system. Trucks drive between parking bays, QAD, hold, ready line and unit gates according to their status. Tap a truck to see its checks and take the next step; list, activity and reports beside the map. Navy, white and grey.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#1f4068">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/yard.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Vehicle Management System<small>Live yard</small></div>
+  <div class="mode" id="mode"></div>
+</header>
+<main id="main">
+  <section class="stage" id="stage" aria-label="3D yard">
+    <div class="pins" id="pins"></div>
+    <div class="views" id="views" role="group" aria-label="Go to a place"></div>
+    <div class="zoom" role="group" aria-label="Map controls">
+      <button type="button" data-z="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button type="button" data-z="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button type="button" data-z="full" id="full" aria-label="Large map" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="run" id="run"></div>
+    <div class="msg" id="msg">Loading the yard</div>
+  </section>
+  <aside class="panel" id="panel" aria-label="Trucks"></aside>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<!-- live:start  the same data files as index.html -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js?v=20261226b"></script>
+<script src="js/config.js?v=20261226b"></script>
+<script src="js/store.js?v=20261226b"></script>
+<!-- live:end -->
+<script type="module" src="js/yard.js"></script>
+</body>
+</html>
