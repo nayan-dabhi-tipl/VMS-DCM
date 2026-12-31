@@ -40,9 +40,13 @@ Guard entry karta hai (Type, Unit, Product, Customer (sirf Outward), Truck, Phot
 | `supabase/functions/` | User banana / reset aur password change (server par) |
 | `tests/` | Nakli Supabase ke saath local test: `node tests/run.mjs` (flow, setup, customers aur layout ek saath chalte hain; Node 22 aur Google Chrome chahiye) |
 
-## 3D yard (`yard.html`)
+## Live 3D dashboard (`yard.html`)
 
-Truck ka status hi uski jagah tay karta hai: Checks, QAD, On hold, Ready, Called (gate), Completed (unit ke andar). Rule ek hi jagah hai: `zoneOf()` in `js/yard-data.js`.
+Client ke liye live dashboard. Sirf data dikhata hai; kaam (entry, GPS, Safety ...) main app `index.html` me hi hota hai.
 
-- **Demo:** sample trucks, database nahi chahiye. **Live data:** wahi login, wahi Supabase functions; koi naya SQL nahi.
-- Parking, unit aur gate Setup se apne aap bante hain. Files: `yard.html`, `css/yard.css`, `js/yard.js` (screen), `js/yard-scene.js` (3D), `js/yard-data.js` (data), `vendor/three/` (three.js 0.180, MIT).
+- **Login:** wahi User ID aur password. Admin, Sales aur Marketing ko sab trucks dikhte hain, baaki roles ko sirf apne. Koi naya SQL nahi.
+- **Jagah:** truck ka status uski jagah tay karta hai (Checks, QAD, On hold, Ready, Gate, Unit). Rule: `zoneOf()` in `js/yard-data.js`.
+- **Kaam:** jo check pending hai wahi 3D me "chal raha hai" dikhta hai (database me "started" status nahi hai). Rule: `workOf()` in `js/yard-data.js`.
+- Parking, units aur gates Setup se apne aap bante hain. Pages: Yard, Trucks, Gates, Teams, Reports (CSV export).
+- **Needs attention:** on hold, High/Urgent ready par call nahi hua, ya 90 minute se zyada. Rule: `alerts()` in `js/yard.js`.
+- Files: `yard.html`, `css/yard.css`, `js/yard.js` (screen), `js/yard-scene.js` (3D), `js/yard-data.js` (data), `vendor/three/` (three.js 0.180, MIT).

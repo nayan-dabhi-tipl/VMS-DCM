@@ -4,18 +4,34 @@
    A truck looks like toTruck() in store.js. The 3D page never decides a status, it only shows it. */
 
 export const ZONES = {
-  check: { label: 'Checks', color: '#b7791f' },
-  qad: { label: 'QAD', color: '#7a4fa3' },
-  hold: { label: 'On hold', color: '#b9372e' },
-  ready: { label: 'Ready', color: '#2f8a5b' },
-  gate: { label: 'Called', color: '#2563a8' },
-  in: { label: 'Completed', color: '#5c6675' },
+  check: { label: 'Checks', color: '#d98407' },
+  qad: { label: 'QAD', color: '#7a52e0' },
+  hold: { label: 'On hold', color: '#dc3d43' },
+  ready: { label: 'Ready', color: '#12914a' },
+  gate: { label: 'Called', color: '#2b5ce6' },
+  in: { label: 'Completed', color: '#5f6785' },
 };
 export const PRIO_NAMES = ['Normal', 'High', 'Urgent'];
 export const isReady = t => t.safety == 'ok' && (t.dir == 'in' || (t.gps == 'yes' && t.sales == 'ok'));
 export const isHeld = t => [t.gps, t.safety, t.sales].includes('no');
 /* THE MOVEMENT RULE: the status of a truck gives its place in the yard. */
 export const zoneOf = t => t.closed ? 'in' : t.called ? 'gate' : isHeld(t) ? 'hold' : isReady(t) ? 'ready' : t.qad == 'sent' ? 'qad' : 'check';
+/* Work that is open on this truck right now. The teams work in any order, so there can be more than one.
+   The database knows "pending" and "done", not "started": open work is shown as work in progress. */
+export const TEAMS = {
+  gps: { name: 'GPS', now: 'GPS fitting', done: 'GPS fitted', no: 'GPS: No' },
+  safety: { name: 'Safety', now: 'Safety check', done: 'Safety OK', no: 'Safety rejected' },
+  qad: { name: 'QAD', now: 'QAD check', done: 'QAD done', no: '' },
+  sales: { name: 'Sales', now: 'Sales check', done: 'Sales OK', no: 'Sales rejected' },
+};
+export function workOf(t) {
+  if (t.closed || t.called) return [];
+  const w = [];
+  if (t.gps == 'pending') w.push('gps');
+  if (t.qad == 'sent') w.push('qad'); else if (t.safety == 'pending') w.push('safety');
+  if (t.sales == 'pending') w.push('sales');
+  return w;
+}
 export const parkLabel = n => !n || /parking/i.test(n) ? n || '' : n + ' parking';
 
 /* Which buttons a truck shows now. role: null = demo, every team. Same rules as the SQL functions. */
@@ -84,6 +100,17 @@ export function liveSource() {
       if (fn == 'set_priority') a.p_priority = v; else if (v !== null && v !== undefined) a.p_ok = v;
       await rpc(fn, a); await loadTrucks(); tell();
     },
+    /* every truck entered since a time, open or closed, for the reports */
+    async history(since) {
+      const rows = [];
+      for (;;) {
+        const r = must(await sb.from('trucks').select(TRUCK_COLS).gte('entered_at', new Date(since).toISOString()).order('entered_at', { ascending: false }).order('id').range(rows.length, rows.length + 999));
+        rows.push(...r); if (r.length < 1000 || rows.length >= 20000) break;
+      }
+      return rows.map(toTruck);
+    },
+    /* log and photos of one truck */
+    async details(id) { const d = await truckDetails(id); return { log: d.log.map(l => ({ who: l.user_name, action: l.action, at: Date.parse(l.at) })), photos: d.photos }; },
     on(f) { subs.add(f); },
   };
 }
@@ -104,7 +131,8 @@ export function demoSource() {
   });
   const rnd = n => Math.floor(Math.random() * n), pick = l => l[rnd(l.length)];
   const drivers = ['Ramesh', 'Suresh', 'Imran', 'Mahesh', 'Vikram', 'Jignesh', 'Salim', 'Dinesh', 'Prakash', 'Kiran'];
-  let trucks = [], seq = 0;
+  let trucks = [], seq = 0; const logs = new Map(), past = [];
+  const say = (id, who, action, at = Date.now()) => { if (!logs.has(id)) logs.set(id, []); logs.get(id).push({ who, action, at }); };
   const plate = () => { let n; do n = `GJ${pick(['01', '05', '06', '16'])} ${pick(['AB', 'BT', 'CX', 'DZ', 'TT'])} ${1000 + rnd(9000)}`; while (trucks.some(t => t.no == n)); return n; };
   function make(o = {}) {
     const p = o.product ? setup.products.find(x => x.id == o.product) : pick(setup.products.filter(x => (!o.dir || x.dir == o.dir) && (!o.parking || setup.units.find(u => u.id == x.unit).parking == o.parking)));
@@ -128,6 +156,18 @@ export function demoSource() {
   seed('p2', 'in', 15, {});
   seed('p2', 'out', 12, { gps: 'yes' });
   seed('p2', 'in', 50, { safety: 'ok', called: ago(4) });
+  for (const t of trucks) {   /* a log that fits the state */
+    const end = t.called || Date.now() - 2 * M, at = k => t.t + (end - t.t) * k;
+    say(t.id, 'Guard', 'Entry', t.t); if (t.prio) say(t.id, 'Marketing', 'Priority: ' + PRIO_NAMES[t.prio], at(.1));
+    if (t.gps == 'yes') say(t.id, 'GPS team', 'GPS: Yes', at(.35)); if (t.qad) say(t.id, 'Safety team', 'Sent to QAD', at(.45));
+    if (t.safety != 'pending') say(t.id, 'Safety team', t.safety == 'ok' ? 'Safety OK' : 'Safety rejected', at(.6)); if (t.sales == 'ok') say(t.id, 'Sales team', 'Sales OK', at(.8));
+    if (t.called) say(t.id, 'Gate', 'Called to ' + t.gate, t.called); if (t.closed) say(t.id, 'Gate', 'Gate entry done, record closed', t.closed);
+  }
+  /* 60 earlier days for the reports */
+  for (let d = 1; d <= 60; d++) {
+    const day = new Date(day0 - d * 864e5), n = (day.getDay() == 0 ? 12 : 27) + rnd(9) - Math.floor(d / 12);
+    for (let i = 0; i < n; i++) { const h = 7 + 12 * (Math.random() + Math.random()) / 2, a = day.getTime() + h * 36e5, w = (24 + rnd(34)) * M, t = make({ t: a }); t.gps = t.sales = null; t.safety = 'ok'; t.called = a + w; t.closed = a + w + (5 + rnd(9)) * M; past.push(t); }
+  }
 
   const fail = m => { throw Error(m); };
   const api = {
@@ -137,6 +177,8 @@ export function demoSource() {
     get trucks() { return trucks; },
     async session() { return null; },
     async start() { }, stop() { clearTimeout(clock); subs.clear(); },
+    async history(since) { return trucks.concat(past).filter(t => t.t >= since); },
+    async details(id) { return { log: logs.get(id) || [], photos: [] }; },
     async act(fn, id, v) {
       const i = trucks.findIndex(t => t.id == id), t = i < 0 ? fail('Truck not found.') : { ...trucks[i] };
       if (t.closed) fail('This record is already closed.');
@@ -150,12 +192,14 @@ export function demoSource() {
       else if (fn == 'set_priority') { t.prio = v; t.prioBy = 'Demo user'; }
       else if (fn == 'call_to_gate') { if (!isReady(t)) fail('This truck is not ready.'); t.called = Date.now(); }
       else if (fn == 'gate_entry') { if (!t.called) fail('Call this truck first.'); t.closed = Date.now(); }
+      const T = { set_gps: ['GPS team', v ? 'GPS: Yes' : 'GPS: No'], set_safety: ['Safety team', v ? 'Safety OK' : 'Safety rejected'], send_to_qad: ['Safety team', 'Sent to QAD'], qad_done: ['QAD team', 'QAD done'], set_sales: ['Sales team', v ? 'Sales OK' : 'Sales rejected'], set_priority: ['Marketing', 'Priority: ' + PRIO_NAMES[v]], call_to_gate: ['Gate', 'Called to ' + t.gate], gate_entry: ['Gate', 'Gate entry done, record closed'] }[fn];
+      say(id, ...T);
       trucks = trucks.with ? trucks.with(i, t) : trucks.map((x, j) => j == i ? t : x); tell();
     },
     add(o) {
       const key = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (o.no) { o.no = o.no.toUpperCase().replace(/\s+/g, ' ').trim(); if (key(o.no).length < 6) fail('Enter the full truck number.'); if (trucks.some(t => !t.closed && key(t.no) == key(o.no))) fail('This truck already has an open entry.'); }
-      const t = make(o); trucks = [...trucks, t]; tell(); return t;
+      const t = make(o); say(t.id, 'Guard', 'Entry'); trucks = [...trucks, t]; tell(); return t;
     },
     on(f) { subs.add(f); },
   };
@@ -174,11 +218,11 @@ export function demoSource() {
     const t = c[Math.min(c.length - 1, rnd(4))], todo = [];
     if (t.gps == 'pending') todo.push('set_gps'); if (t.sales == 'pending') todo.push('set_sales'); if (t.safety == 'pending') todo.push('set_safety');
     const f = pick(todo); if (!f) return;
-    if (f == 'set_safety' && !t.qad && Math.random() < .25) return api.act('send_to_qad', t.id);
+    if (f == 'set_safety' && !t.qad && Math.random() < .35) return api.act('send_to_qad', t.id);
     return api.act(f, t.id, Math.random() > .07);
   }
   let clock = 0;
-  const loop = () => { clock = setTimeout(async () => { if (api.auto && !document.hidden) try { await step(); } catch (e) { } loop(); }, 1500 / api.speed); };
+  const loop = () => { clock = setTimeout(async () => { if (api.auto && !document.hidden) try { await step(); } catch (e) { } loop(); }, 2600 / api.speed); };
   loop();
   return api;
 }
